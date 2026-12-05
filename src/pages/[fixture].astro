@@ -13,7 +13,7 @@ import type { NowPlaying as Value } from '../data/now-playing';
 import { onRepeat } from '../data/on-repeat';
 import { shelf } from '../data/shelf';
 import calendar from '../data/snapshots/contributions.json';
-import snapshot from '../data/snapshots/lastfm.json';
+import snapshot from '../data/snapshots/listenbrainz.json';
 import Base from '../layouts/Base.astro';
 
 // The /_states page, in `astro dev` only. Astro skips a page file whose name starts with "_", so
@@ -100,13 +100,13 @@ const shelfCells: { state: string; cells: ComponentProps<typeof ShelfCell>[] }[]
     every page's CSS. */}
 <Base
   title="states"
-  description="dev only · simulated states; live, idle and offline use the committed Last.fm snapshot"
+  description="dev only · simulated states; live, idle and offline use the committed ListenBrainz snapshot"
   class="max-w-wide"
 >
   <div class="flex flex-col gap-6 pt-6 pb-12">
     <h1 class="text-2xl font-semibold">states</h1>
     <p class="meta flex flex-col text-xs text-fg-3">
-      <span>dev only · simulated states; live, idle and offline use the committed Last.fm snapshot</span>
+      <span>dev only · simulated states; live, idle and offline use the committed ListenBrainz snapshot</span>
       <span>heights measured in this browser by the page's script, “unmeasured” without it</span>
     </p>
     {/* biome-ignore lint/a11y/noRedundantRoles: Safari drops list semantics when list-style is none. */}

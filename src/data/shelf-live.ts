@@ -97,14 +97,14 @@ export const watchedText = (row: LastWatched | null) => ({
 export const listeningText = (row: OnRepeat | null) => ({
   tile: '♪',
   title: `on repeat · ${row?.title ?? '—'}`,
-  sub: row ? `${row.creator} · last 7 days` : '',
+  sub: row ? `${row.creator} · this week` : '',
   meta: row ? `${row.plays} ${row.plays === 1 ? 'play' : 'plays'}` : '',
 });
 
 export const credits = {
   reading: { label: 'via hardcover', href: 'https://hardcover.app/@newedia' },
   'last-watched': { label: 'via letterboxd', href: 'https://letterboxd.com/newedia/' },
-  'on-repeat': { label: 'via last.fm', href: 'https://www.last.fm/user/newedia' },
+  'on-repeat': { label: 'via listenbrainz', href: 'https://listenbrainz.org/user/newedia/' },
 };
 
 // /now's cells for the reading and last-watched rows: the rows' texts, laid out as a bento cell,

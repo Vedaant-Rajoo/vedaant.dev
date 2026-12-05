@@ -271,7 +271,11 @@ test("the mappers' rows pass shelf.ts's schemas and the hub's checks", () => {
     [
       'listening',
       listening,
-      toOnRepeat({ topalbums: { album: [{ name: 'A', playcount: '2', artist: { name: 'B' } }] } }),
+      toOnRepeat({
+        payload: {
+          release_groups: [{ release_group_name: 'A', artist_name: 'B', listen_count: 2 }],
+        },
+      }),
     ],
   ] as const;
   for (const [name, schema, row] of mapped) {
@@ -377,7 +381,7 @@ test('row texts: the build and the hub write the same, "—" when nothing is cur
     },
   );
   assert.deepEqual(listeningText({ title: 'X', creator: 'Y', plays: 1 }).meta, '1 play');
-  assert.deepEqual(listeningText({ title: 'X', creator: 'Y', plays: 9 }).sub, 'Y · last 7 days');
+  assert.deepEqual(listeningText({ title: 'X', creator: 'Y', plays: 9 }).sub, 'Y · this week');
   assert.deepEqual(shelfText({ reading: null }, as('reading')), {
     tile: '',
     title: 'reading · —',

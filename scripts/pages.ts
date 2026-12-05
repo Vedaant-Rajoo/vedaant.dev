@@ -20,7 +20,7 @@ import {
 const budget = (page: string) => (page === 'now/index.html' ? 7168 : 5120);
 const problems: string[] = [];
 const titles = new Map<string, string>();
-const { track, at } = JSON.parse(readFileSync('src/data/snapshots/lastfm.json', 'utf8'));
+const { track, at } = JSON.parse(readFileSync('src/data/snapshots/listenbrainz.json', 'utf8'));
 const coding = JSON.parse(readFileSync('src/data/snapshots/wakatime.json', 'utf8'));
 const { reading, lastWatched, listening } = JSON.parse(readFileSync('src/data/shelf.json', 'utf8'));
 const calendar = contributionsText(

@@ -1,11 +1,11 @@
 ---
-import { nowPlaying } from '../data/lastfm';
+import { nowPlaying } from '../data/listenbrainz';
 import { type NowPlaying, nowPlayingText } from '../data/now-playing';
 import { credits } from '../data/shelf-live';
 import Arrow from './Arrow.astro';
 
 interface Props {
-  // /now passes neither: the build-time value, idle even when Last.fm said live, and empty as "—".
+  // /now passes neither: the build-time value, idle even when ListenBrainz said live, and empty as "—".
   // A state fixture passes both.
   value?: NowPlaying;
   state?: NowPlaying['state'] | 'offline' | 'loading';
@@ -37,7 +37,7 @@ const image = {
 ---
 
 {/* The /now cell: the label with the state on its right, the 56px tile, the track over artist ·
-    album, and Last.fm's credit in the bottom right corner, a link of its own outside the cell's
+    album, and ListenBrainz's credit in the bottom right corner, a link of its own outside the cell's
     link; justify-between keeps it at the bottom beside a taller coding cell, and its 44px target
     overlaps the padding instead of adding height. The hub moves the cell between states by
     setting data-state, href and the text of the track, the rest and the time, so all three are
@@ -76,6 +76,6 @@ const image = {
     </span>
   </a>
   <a href={credits['on-repeat'].href} class="meta target link -my-3.5 self-end text-xs text-fg-3">
-    <span>via last.fm<Arrow>↗</Arrow></span>
+    <span>{credits['on-repeat'].label}<Arrow>↗</Arrow></span>
   </a>
 </div>

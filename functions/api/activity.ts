@@ -9,12 +9,11 @@ import { load as reading } from '../sources/reading';
 declare const caches: CacheStorage & { default: Cache };
 
 // Each set, encrypted, in both Pages environments; `wrangler pages dev` reads a gitignored .env.
-// The Letterboxd diary needs no key.
+// Letterboxd and ListenBrainz need no key.
 interface Env {
   WAKATIME_API_KEY?: string;
   CONTRIBUTIONS_TOKEN?: string;
   HARDCOVER_TOKEN?: string;
-  LASTFM_API_KEY?: string;
 }
 
 // Seconds an answer is kept: a day with every source, 10 minutes, the hub's longest wait after a
@@ -44,7 +43,7 @@ export const handle = (context: Context<Env>, cache: Cache) =>
         contributions(env.CONTRIBUTIONS_TOKEN),
         reading(env.HARDCOVER_TOKEN),
         lastWatched(),
-        onRepeat(env.LASTFM_API_KEY),
+        onRepeat(),
       ]);
       const body = Object.assign(
         code ? { coding: code } : {},

@@ -8,42 +8,32 @@ export interface NowPlaying {
   artwork?: string | null;
 }
 
-// user.getRecentTracks needs a key but no authentication. The build and the Function each pass
-// the LASTFM_API_KEY from their host's environment; the hub reads /api/now-playing and has no key.
+// ListenBrainz's read endpoints are public and need no token; only a User-Agent identifies the
+// site. The hub reads /api/now-playing and /api/activity and never contacts ListenBrainz.
 const user = 'newedia';
+export const listenBrainzHeaders = { 'User-Agent': 'vedaant.dev/1.0 (https://vedaantrajoo.com)' };
+export const playingNow = `https://api.listenbrainz.org/1/user/${user}/playing-now`;
+export const latestListen = `https://api.listenbrainz.org/1/user/${user}/listens?count=1`;
+// This week's most played release group, for /shelf's on-repeat row.
+export const topReleaseGroups = `https://api.listenbrainz.org/1/stats/user/${user}/release-groups?range=this_week&count=1`;
 
-export const recentTracks = (key: string) =>
-  `https://ws.audioscrobbler.com/2.0/?${new URLSearchParams({
-    method: 'user.getrecenttracks',
-    user,
-    limit: '1',
-    format: 'json',
-    api_key: key,
-  })}`;
-
-// The week's most played album, for /shelf's on-repeat row (user.getTopAlbums).
-export const topAlbums = (key: string) =>
-  `https://ws.audioscrobbler.com/2.0/?${new URLSearchParams({
-    method: 'user.gettopalbums',
-    user,
-    period: '7day',
-    limit: '1',
-    format: 'json',
-    api_key: key,
-  })}`;
-
-interface Track {
-  name?: unknown;
-  artist?: { '#text'?: unknown };
-  album?: { '#text'?: unknown };
-  url?: unknown;
-  '@attr'?: { nowplaying?: unknown };
-  date?: { uts?: unknown };
+interface Listen {
+  listened_at?: unknown;
+  track_metadata?: {
+    track_name?: unknown;
+    artist_name?: unknown;
+    release_name?: unknown;
+    additional_info?: { recording_mbid?: unknown; release_mbid?: unknown } | null;
+    mbid_mapping?: { recording_mbid?: unknown; release_mbid?: unknown } | null;
+  } | null;
 }
 
 const text = (value: unknown) => (typeof value === 'string' && value !== '' ? value : null);
+const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+const mbid = (value: unknown) =>
+  typeof value === 'string' && uuid.test(value) ? value.toLowerCase() : null;
 
-// The song alone: Last.fm keeps a featured artist in the title, "Song (feat. X)" or "Song [ft. X]".
+// The song alone: scrobbled titles often keep a featured artist, "Song (feat. X)" or "Song [ft. X]".
 // shortcut: one bracket level; "(feat. A (B))" leaves a stray ")". Add a rule here per new pattern.
 const song = (value: unknown) =>
   text(
@@ -52,46 +42,56 @@ const song = (value: unknown) =>
       : value,
   );
 
-// The track's page on Last.fm, normalized; null unless it is an https URL on www.last.fm without
-// credentials. It ends up in an href.
+// The track or release page on ListenBrainz, normalized; null unless it is an https URL on
+// listenbrainz.org without credentials. It ends up in an href.
 const page = (value: unknown) => {
   const raw = text(value);
   const url = raw !== null && URL.canParse(raw) ? new URL(raw) : null;
   const safe = url?.protocol === 'https:' && url.username === '' && url.password === '';
-  return safe && url.host === 'www.last.fm' ? url.href : null;
+  return safe && url.host === 'listenbrainz.org' ? url.href : null;
 };
 
-// Maps a parsed user.getRecentTracks JSON body; null when the body is not one. A live track's
-// `at` is when it was seen playing, so a build-time value can still say how long ago that was.
-export function toNowPlaying(body: unknown, now = Date.now()): NowPlaying | null {
-  const tracks = (body as { recenttracks?: { track?: unknown } } | null)?.recenttracks?.track;
-  if (typeof tracks !== 'object' || tracks === null) {
+const link = (meta: NonNullable<Listen['track_metadata']>) => {
+  const recording =
+    mbid(meta.mbid_mapping?.recording_mbid) ?? mbid(meta.additional_info?.recording_mbid);
+  if (recording) {
+    return `https://listenbrainz.org/track/${recording}`;
+  }
+  const release = mbid(meta.mbid_mapping?.release_mbid) ?? mbid(meta.additional_info?.release_mbid);
+  return release ? `https://listenbrainz.org/release/${release}` : null;
+};
+
+// Maps a parsed /playing-now (`live = true`) or /listens JSON body; null when the body is not one.
+// A live track's `at` is when it was seen playing, so a build-time value can still say how long
+// ago that was.
+export function toNowPlaying(body: unknown, live = false, now = Date.now()): NowPlaying | null {
+  const listens = (body as { payload?: { listens?: unknown } } | null)?.payload?.listens;
+  if (!Array.isArray(listens)) {
     return null;
   }
-  if (Array.isArray(tracks) && tracks.length === 0) {
+  if (listens.length === 0) {
     return { state: 'empty', track: null, artist: null, album: null, at: null, url: null };
   }
-  const first = (Array.isArray(tracks) ? tracks[0] : tracks) as Track | null | undefined;
-  const track = song(first?.name);
-  const artist = text(first?.artist?.['#text']);
-  if (!first || track === null || artist === null) {
+  const first = listens[0] as Listen | null | undefined;
+  const meta = first && typeof first === 'object' ? first.track_metadata : null;
+  const track = song(meta?.track_name);
+  const artist = text(meta?.artist_name);
+  if (!first || !meta || track === null || artist === null) {
     return null;
   }
-  const live = first['@attr']?.nowplaying === 'true';
-  const uts = first.date?.uts;
-  const seconds = typeof uts === 'string' || typeof uts === 'number' ? Number(uts) : Number.NaN;
+  const seconds = typeof first.listened_at === 'number' ? first.listened_at : Number.NaN;
   // Coarsened to the minute, for privacy; an invalid date when the time is unusable.
   const at = new Date(Math.floor((live ? now : seconds * 1000) / 60_000) * 60_000);
-  if (!(live || seconds > 0) || Number.isNaN(at.getTime())) {
+  if (!(live || (Number.isFinite(seconds) && seconds > 0)) || Number.isNaN(at.getTime())) {
     return null;
   }
   return {
     state: live ? 'live' : 'idle',
     track,
     artist,
-    album: text(first.album?.['#text']),
+    album: text(meta.release_name),
     at: at.toISOString(),
-    url: page(first.url),
+    url: link(meta),
   };
 }
 
@@ -176,27 +176,26 @@ export interface OnRepeat {
   plays: number;
 }
 
-// Maps a parsed user.getTopAlbums body: the week's top album; undefined for a week with no plays,
-// which shows the row as "—"; null when the body is not one.
+// Maps a parsed /stats/user/.../release-groups body: this week's top release group; undefined for a
+// week with no plays, which shows the row as "—"; null when the body is not one.
 export function toOnRepeat(body: unknown): OnRepeat | undefined | null {
-  const albums = (body as { topalbums?: { album?: unknown } } | null)?.topalbums?.album;
-  if (typeof albums !== 'object' || albums === null) {
+  const groups = (body as { payload?: { release_groups?: unknown } } | null)?.payload
+    ?.release_groups;
+  if (!Array.isArray(groups)) {
     return null;
   }
-  if (Array.isArray(albums) && albums.length === 0) {
+  if (groups.length === 0) {
     return undefined;
   }
-  const first = (Array.isArray(albums) ? albums[0] : albums) as {
-    name?: unknown;
-    artist?: { name?: unknown };
-    playcount?: unknown;
+  const first = groups[0] as {
+    release_group_name?: unknown;
+    artist_name?: unknown;
+    listen_count?: unknown;
   } | null;
-  const title = text(first?.name)?.trim();
-  const creator = text(first?.artist?.name)?.trim();
-  // Last.fm writes the count as a string; nothing else may stand in for it.
-  const count = first?.playcount;
-  const plays = typeof count === 'string' || typeof count === 'number' ? Number(count) : Number.NaN;
-  return title && creator && Number.isSafeInteger(plays) && plays >= 1
+  const title = text(first?.release_group_name)?.trim();
+  const creator = text(first?.artist_name)?.trim();
+  const plays = first?.listen_count;
+  return title && creator && typeof plays === 'number' && Number.isSafeInteger(plays) && plays >= 1
     ? { title, creator, plays }
     : null;
 }
