@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 import { currentUser, lastMonth, lastWeek } from '../../src/data/coding';
 import { graphql } from '../../src/data/contributions';
-import { topAlbums } from '../../src/data/now-playing';
+import { topReleaseGroups } from '../../src/data/now-playing';
 import { hardcover, letterboxd } from '../../src/data/shelf-live';
 import site from '../../src/data/site.json';
 import { handle } from './activity';
@@ -11,7 +11,6 @@ const env = {
   WAKATIME_API_KEY: 'waka-key',
   CONTRIBUTIONS_TOKEN: 'gh-token',
   HARDCOVER_TOKEN: 'hc-token',
-  LASTFM_API_KEY: 'fm-key',
 };
 const origin = 'https://vedaantrajoo.com';
 const original = {
@@ -102,9 +101,13 @@ const upstream: Record<string, (init?: RequestInit) => Response | Promise<Respon
     new Response(
       '<rss><channel><item><letterboxd:watchedDate>2026-10-28</letterboxd:watchedDate><letterboxd:filmTitle>Clueless</letterboxd:filmTitle><letterboxd:filmYear>1995</letterboxd:filmYear><letterboxd:memberRating>3.5</letterboxd:memberRating></item></channel></rss>',
     ),
-  [topAlbums(env.LASTFM_API_KEY)]: () =>
+  [topReleaseGroups]: () =>
     Response.json({
-      topalbums: { album: [{ name: 'STAY ALIVE', playcount: '7', artist: { name: 'JUNGKOOK' } }] },
+      payload: {
+        release_groups: [
+          { release_group_name: 'STAY ALIVE', listen_count: 7, artist_name: 'JUNGKOOK' },
+        ],
+      },
     }),
 };
 const full = {
@@ -230,7 +233,7 @@ test('seven upstream requests, all at once, carrying nothing of the visitor', as
   assert.equal(requests.length, 7);
   release();
   assert.deepEqual(await (await pending).json(), full);
-  // WakaTime's one 2.5 s for its three, GitHub's, Hardcover's and Letterboxd's 3 s, Last.fm's 2.5 s.
+  // WakaTime's one 2.5 s for its three, GitHub's, Hardcover's and Letterboxd's 3 s, ListenBrainz's 2.5 s.
   assert.deepEqual(budgets.sort(), [2_500, 2_500, 3_000, 3_000, 3_000]);
   for (const { url, init } of requests) {
     assert.doesNotMatch(url, /user=x|visitor/);
@@ -272,7 +275,7 @@ test('nothing current is a value: null rows, kept a day like any answer', async 
   sources({
     [hardcover]: () => Response.json({ data: { user_books: [] } }),
     [letterboxd]: () => new Response('<rss><channel></channel></rss>'),
-    [topAlbums(env.LASTFM_API_KEY)]: () => Response.json({ topalbums: { album: [] } }),
+    [topReleaseGroups]: () => Response.json({ payload: { release_groups: [] } }),
   });
   const response = await get();
   assert.equal(response.headers.get('cache-control'), daily);
@@ -322,9 +325,15 @@ test('a failed source is left out, the rest answer, and the answer is kept 10 mi
     ],
     [
       env,
-      { [topAlbums(env.LASTFM_API_KEY)]: () => Response.json({ error: 29 }) },
+      { [topReleaseGroups]: () => new Response(null, { status: 204 }) },
       'listening',
-      'on-repeat: no value from Last.fm (unexpected body)',
+      'on-repeat: no value from ListenBrainz (HTTP 204)',
+    ],
+    [
+      env,
+      { [topReleaseGroups]: () => Response.json({ code: 429 }) },
+      'listening',
+      'on-repeat: no value from ListenBrainz (unexpected body)',
     ],
   ];
   for (const [keys, overrides, missing, warning] of cases) {
@@ -396,7 +405,7 @@ test('a stalled WakaTime body ends at its request signal, and the other four ans
 
 test('every source failing answers null with no-store, never stored', async () => {
   const down = () => {
-    throw new TypeError(`network down, ${env.LASTFM_API_KEY}`);
+    throw new TypeError(`network down, ${env.WAKATIME_API_KEY}`);
   };
   sources(Object.fromEntries(Object.keys(upstream).map((url) => [url, down])));
   for (const keys of [env, {}]) {
@@ -408,7 +417,7 @@ test('every source failing answers null with no-store, never stored', async () =
   }
   await Promise.all(waits);
   assert.equal(store.size, 0);
-  assert.doesNotMatch(warnings.join('\n'), /waka-key|gh-token|hc-token|fm-key/);
+  assert.doesNotMatch(warnings.join('\n'), /waka-key|gh-token|hc-token/);
 });
 
 // Any other export (onRequest, onRequestPost) would make Pages answer more than GET.

@@ -8,7 +8,6 @@ declare const caches: CacheStorage & { default: Cache };
 
 // ARTWORK is optional; `wrangler pages dev --kv ARTWORK` simulates the KV binding locally.
 interface Env {
-  LASTFM_API_KEY?: string;
   ARTWORK?: Kv;
 }
 
@@ -21,12 +20,12 @@ const month = { headers: { 'Cache-Control': 'public, max-age=2592000' } };
 
 export const onRequestGet = (context: Context<Env>) => handle(context, caches.default);
 
-// GET /api/now-playing: the owner's latest Last.fm track in the committed snapshot's shape, kept
-// 60 s per data centre and by the browser. Only the request's origin is read, so no query string
-// or visitor header reaches Last.fm.
+// GET /api/now-playing: the owner's latest ListenBrainz track in the committed snapshot's shape,
+// kept 60 s per data centre and by the browser. Only the request's origin is read, so no query
+// string or visitor header reaches ListenBrainz.
 export const handle = (context: Context<Env>, cache: Cache) =>
   answer(context, cache, '/api/now-playing', 60, async (origin) => {
-    const value = await load(context.env.LASTFM_API_KEY);
+    const value = await load();
     return value && withArtwork(value, context, cache, origin);
   });
 

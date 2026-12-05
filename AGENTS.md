@@ -95,13 +95,13 @@ only names tokens and components; where it differs, the pages win.
   runs no Function. A hit keeps the `Date` and `Expires` its answer was made
   with and adds `Age`. The hub polls at `Expires`, at least a minute apart, so
   N alone sets each endpoint's cadence.
-- The now-playing Function reads Last.fm's `user.getRecentTracks` with
-  `LASTFM_API_KEY` from `context.env` and keeps a successful answer 60 s. It
-  looks up artwork through MusicBrainz release search and Cover Art Archive
-  thumbnails, caching each lookup (a found URL also in the `ARTWORK` KV
-  namespace, when bound) and keeping MusicBrainz requests at least 1.1 seconds
-  apart within each isolate; a failed or slow lookup, or a slow KV read, only
-  leaves `artwork` `null`.
+- The now-playing Function reads ListenBrainz's public `/1/user/{user}/playing-now`
+  and, when idle, `/1/user/{user}/listens?count=1` (no token needed) and keeps a
+  successful answer 60 s. It looks up artwork through MusicBrainz release search
+  and Cover Art Archive thumbnails, caching each lookup (a found URL also in the
+  `ARTWORK` KV namespace, when bound) and keeping MusicBrainz requests at least
+  1.1 seconds apart within each isolate; a failed or slow lookup, or a slow KV
+  read, only leaves `artwork` `null`.
 - The activity Function answers
   `{ coding, contributions, reading, lastWatched, listening }` from five
   sources in `functions/sources/`, run at once: WakaTime's
@@ -109,10 +109,11 @@ only names tokens and components; where it differs, the pages win.
   `users/current/stats/last_30_days` with `WAKATIME_API_KEY`; GitHub's GraphQL
   contribution calendar with `CONTRIBUTIONS_TOKEN`; Hardcover with
   `HARDCOVER_TOKEN`; the public
-  Letterboxd diary feed; Last.fm's `user.getTopAlbums`. It keeps an answer with
-  all five a day (86,400 s). A failed source is left out, so only its widget
-  keeps its text, and the answer is kept 600 s; a shelf row is `null` when
-  nothing is current, which is a value.
+  Letterboxd diary feed; ListenBrainz's public
+  `/1/stats/user/{user}/release-groups?range=this_week&count=1`. It keeps an
+  answer with all five a day (86,400 s). A failed source is left out, so only
+  its widget keeps its text, and the answer is kept 600 s; a shelf row is
+  `null` when nothing is current, which is a value.
 - `coding` is a daily snapshot: the time ("that day", never "today") and top
   language of the newest of the last 7 days (in `site.timeZone`) with at least
   a minute of coding, `—` only when none has one, and the last heartbeat's

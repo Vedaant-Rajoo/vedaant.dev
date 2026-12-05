@@ -27,7 +27,7 @@ export const lastWatched = z.strictObject({
   rating: rating.optional(),
   date: day,
 });
-// The on-repeat row's fallback; on-repeat.ts asks Last.fm for the week's top album at build.
+// The on-repeat row's fallback; on-repeat.ts asks ListenBrainz for this week's top release group at build.
 export const listening = z.strictObject({ title: text, creator: text, plays: z.int().min(1) });
 
 const result = z

@@ -1,22 +1,29 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
 import { artworkKey } from '../../src/data/artwork';
-import type { NowPlaying } from '../../src/data/now-playing';
+import {
+  latestListen,
+  listenBrainzHeaders,
+  type NowPlaying,
+  playingNow,
+} from '../../src/data/now-playing';
 import { fetchNowPlaying } from '../sources/now-playing';
 import { handle } from './now-playing';
 
-const key = 'test-key-0123';
 const origin = 'https://vedaantrajoo.com';
+const recordingId = '80f2c624-1b58-44f8-b65c-39613f9f5e09';
 const track = {
-  name: 'Song',
-  artist: { '#text': 'Band' },
-  album: { '#text': 'Record' },
-  url: 'https://www.last.fm/music/Band/_/Song',
-  date: { uts: '1760425439' },
+  listened_at: 1760425439,
+  track_metadata: {
+    track_name: 'Song',
+    artist_name: 'Band',
+    release_name: 'Record',
+    mbid_mapping: { recording_mbid: recordingId },
+  },
 };
 const art = 'https://coverartarchive.org/release/391feb5b-ed43-459b-adfe-f7ae874175fe/front-250';
-// A user.getRecentTracks answer.
-const recent = (value: unknown) => Response.json({ recenttracks: { track: value } });
+// A ListenBrainz /playing-now or /listens answer.
+const listens = (value: unknown) => Response.json({ payload: { listens: value } });
 const original = {
   fetch: globalThis.fetch,
   warn: console.warn,
@@ -75,9 +82,10 @@ const cache = {
 const artworkUrl = (value: Pick<NowPlaying, 'artist' | 'track' | 'album'>) =>
   `${origin}/api/now-playing/artwork?k=${encodeURIComponent(artworkKey(value as NowPlaying))}`;
 
-// Each test replaces fetch with answers for Last.fm and MusicBrainz, and records the requests.
-// Cover Art Archive has every image; MusicBrainz finds nothing unless a test says so.
-function lastfm(answer: Answer) {
+// Each test replaces fetch with answers for ListenBrainz (/playing-now and /listens) and
+// MusicBrainz, and records the requests. Cover Art Archive has every image; MusicBrainz finds
+// nothing unless a test says so.
+function listenBrainz(nowAnswer: Answer, latestAnswer: Answer = () => listens([])) {
   globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
     requests.push({ url, init });
@@ -87,9 +95,20 @@ function lastfm(answer: Answer) {
     if (url.hostname === 'coverartarchive.org') {
       return new Response(null, { headers: { 'content-type': 'image/jpeg' } });
     }
-    return answer(init?.signal);
+    if (url.href === playingNow) {
+      return nowAnswer(init?.signal);
+    }
+    if (url.href === latestListen) {
+      return latestAnswer(init?.signal);
+    }
+    throw new Error(`unexpected URL ${url.href}`);
   };
 }
+const idleFrom = (item: unknown) =>
+  listenBrainz(
+    () => listens([]),
+    () => listens([item]),
+  );
 
 // A release MusicBrainz finds for a title, credited to the artist.
 const release = (id: string, title: string, artist: string) =>
@@ -98,7 +117,7 @@ const release = (id: string, title: string, artist: string) =>
 // A visitor's request, with a query string and headers the Function must not pass on. waitUntil
 // checks it is called on the context, as workerd requires.
 const get = (
-  env: Parameters<typeof handle>[0]['env'] = { LASTFM_API_KEY: key },
+  env: Parameters<typeof handle>[0]['env'] = {},
   path = '/api/now-playing?user=x&api_key=y',
   using = cache,
 ) => {
@@ -172,14 +191,14 @@ const idle = {
   artist: 'Band',
   album: 'Record',
   at: '2025-10-14T07:03:00.000Z',
-  url: 'https://www.last.fm/music/Band/_/Song',
+  url: `https://listenbrainz.org/track/${recordingId}`,
   artwork: art,
 };
 const answerUrl = `${origin}/api/now-playing`;
 
 test('live and idle values in the snapshot shape, with cached artwork, kept for 60 s', async () => {
-  const { date: _, ...playing } = track;
-  lastfm(() => recent([{ ...playing, '@attr': { nowplaying: 'true' } }]));
+  const { listened_at: _, ...playing } = track;
+  listenBrainz(() => listens([{ ...playing, playing_now: true }]));
   // A live track's `at` is the moment it was seen, coarsened to the minute.
   const now = Date.now;
   Date.now = () => Date.parse('2026-10-14T09:30:59Z');
@@ -192,44 +211,47 @@ test('live and idle values in the snapshot shape, with cached artwork, kept for 
   } finally {
     Date.now = now;
   }
+  // A live track stops after /playing-now without calling /listens.
+  assert.deepEqual(
+    requests.map(({ url }) => url.href),
+    [playingNow],
+  );
 
   store.delete(answerUrl);
-  lastfm(() => recent([track]));
+  idleFrom(track);
   await assertAnswer(await get(), idle, shared);
   assert.deepEqual(warnings, []);
 });
 
 test('empty is a value, not a failure, and looks nothing up', async () => {
-  lastfm(() => recent([]));
+  listenBrainz(
+    () => listens([]),
+    () => listens([]),
+  );
   await assertAnswer(
     await get(),
     { state: 'empty', track: null, artist: null, album: null, at: null, url: null, artwork: null },
     shared,
   );
-  assert.equal(requests.length, 1);
+  assert.equal(requests.length, 2);
 });
 
-test('asks Last.fm for one track with the key, and passes on nothing of the request', async () => {
-  lastfm(() => recent([track]));
+test('asks ListenBrainz for playing-now then latest listen, passing nothing of the visitor', async () => {
+  idleFrom(track);
   await get();
   assert.equal(deadlines.length, 1);
   assert.equal(deadlines[0].cleared, true);
-  assert.equal(requests.length, 1);
-  const [{ url, init }] = requests;
-  assert.equal(url.origin + url.pathname, 'https://ws.audioscrobbler.com/2.0/');
-  assert.deepEqual(Object.fromEntries(url.searchParams), {
-    method: 'user.getrecenttracks',
-    user: 'newedia',
-    limit: '1',
-    format: 'json',
-    api_key: key,
-  });
-  assert.equal(init?.headers, undefined);
-  assert.equal(init?.method, undefined);
+  assert.deepEqual(
+    requests.map(({ url, init }) => [url.href, init?.headers, init?.method]),
+    [
+      [playingNow, listenBrainzHeaders, undefined],
+      [latestListen, listenBrainzHeaders, undefined],
+    ],
+  );
 });
 
 test('a second request within the entry answers from the cache, query string or not', async () => {
-  lastfm(() => recent([track]));
+  idleFrom(track);
   const first = await get();
   await Promise.all(waits);
   assert.deepEqual([...store.keys()].sort(), [
@@ -238,16 +260,16 @@ test('a second request within the entry answers from the cache, query string or 
   ]);
   await assertAnswer(await get(undefined, '/api/now-playing'), idle, shared, 'hit');
   await assertAnswer(first, idle, shared);
-  assert.equal(requests.length, 1);
+  assert.equal(requests.length, 2);
 });
 
 test('a failure is never stored, and an expired entry is not served', async () => {
-  lastfm(() => recent([track]));
+  idleFrom(track);
   await get();
   await Promise.all(waits);
-  // The entry expires, then Last.fm fails: the answer is null, not the old body.
+  // The entry expires, then ListenBrainz fails: the answer is null, not the old body.
   store.delete(answerUrl);
-  lastfm(() => new Response('', { status: 503 }));
+  listenBrainz(() => new Response('', { status: 503 }));
   await failed(await get());
   await Promise.all(waits);
   assert.equal(store.has(answerUrl), false);
@@ -255,53 +277,54 @@ test('a failure is never stored, and an expired entry is not served', async () =
 
 test('a bad body or an upstream error answers null with no-store', async () => {
   for (const answer of [
-    () => Response.json({ error: 10, message: 'Invalid API key' }),
+    () => Response.json({ code: 404, error: 'Cannot find user' }),
     () => new Response('<html>', { status: 200 }),
     () => new Response('', { status: 503 }),
     () => Promise.reject(new TypeError(`fetch failed: ${requests.at(-1)?.url}`)),
     () => Promise.reject('not an Error'),
   ]) {
-    lastfm(answer);
+    const before = requests.length;
+    listenBrainz(answer, () => listens([track]));
     await failed(await get());
+    // A failed /playing-now never falls back to /listens.
+    assert.equal(requests.length - before, 1);
   }
   assert.deepEqual(warnings, [
-    'now-playing: no value from Last.fm (unexpected body)',
-    'now-playing: no value from Last.fm (SyntaxError)',
-    'now-playing: no value from Last.fm (HTTP 503)',
-    'now-playing: no value from Last.fm (TypeError)',
-    'now-playing: no value from Last.fm (unknown error)',
+    'now-playing: no value from ListenBrainz (unexpected body)',
+    'now-playing: no value from ListenBrainz (SyntaxError)',
+    'now-playing: no value from ListenBrainz (HTTP 503)',
+    'now-playing: no value from ListenBrainz (TypeError)',
+    'now-playing: no value from ListenBrainz (unknown error)',
   ]);
-  assert.ok(warnings.every((warning) => !warning.includes(key)));
   assert.equal(store.has(answerUrl), false);
 });
 
-test('a missing or empty key answers null without asking Last.fm', async () => {
-  lastfm(() => recent([track]));
-  await failed(await get({}));
-  await failed(await get({ LASTFM_API_KEY: '' }));
-  assert.equal(requests.length, 0);
-  assert.deepEqual(warnings, [
-    'now-playing: no value from Last.fm (no LASTFM_API_KEY)',
-    'now-playing: no value from Last.fm (no LASTFM_API_KEY)',
-  ]);
+test('a failed /listens after an empty /playing-now answers null with no-store', async () => {
+  listenBrainz(
+    () => listens([]),
+    () => new Response('', { status: 503 }),
+  );
+  await failed(await get());
+  assert.deepEqual(warnings, ['now-playing: no value from ListenBrainz (HTTP 503)']);
 });
 
-test('oversized Last.fm bodies answer null with no-store, with or without Content-Length', async () => {
+test('oversized ListenBrainz bodies answer null with no-store, with or without Content-Length', async () => {
   for (const declared of [false, true]) {
-    const body = JSON.stringify({ recenttracks: { track: [track] }, padding: 'x'.repeat(65_536) });
-    lastfm(
+    const body = JSON.stringify({ payload: { listens: [track] }, padding: 'x'.repeat(65_536) });
+    listenBrainz(
+      () => listens([]),
       () =>
         new Response(body, {
           headers: declared ? { 'content-length': String(body.length) } : {},
         }),
     );
     await assertAnswer(await get(), null, 'no-store');
-    assert.equal(warnings.at(-1), 'now-playing: no value from Last.fm (RangeError)');
+    assert.equal(warnings.at(-1), 'now-playing: no value from ListenBrainz (RangeError)');
   }
 });
 
 // The 2.5 s signal is replaced by one the test aborts, so the case takes no wall-clock time.
-test('one 2.5 s timeout covers the request and its body', async () => {
+test('one 2.5 s timeout covers both requests and their bodies', async () => {
   const timeout = AbortSignal.timeout;
   const timers: AbortController[] = [];
   const budgets: number[] = [];
@@ -323,15 +346,18 @@ test('one 2.5 s timeout covers the request and its body', async () => {
         ),
       (signal?: AbortSignal | null) => new Response(stalled(signal), { status: 200 }),
     ]) {
-      // The Function reads the cache first, so the timer exists only once Last.fm is asked.
+      // The Function reads the cache first, so the timer exists only once ListenBrainz is asked.
       let asked = () => {};
       const sent = new Promise<void>((resolve) => {
         asked = resolve;
       });
-      lastfm((signal) => {
-        asked();
-        return answer(signal);
-      });
+      listenBrainz(
+        () => listens([]),
+        (signal) => {
+          asked();
+          return answer(signal);
+        },
+      );
       const answered = get();
       await sent;
       timers[timers.length - 1].abort(new DOMException('timed out', 'TimeoutError'));
@@ -342,14 +368,14 @@ test('one 2.5 s timeout covers the request and its body', async () => {
   }
   assert.deepEqual(budgets, [2_500, 2_500]);
   assert.deepEqual(warnings, [
-    'now-playing: no value from Last.fm (TimeoutError)',
-    'now-playing: no value from Last.fm (TimeoutError)',
+    'now-playing: no value from ListenBrainz (TimeoutError)',
+    'now-playing: no value from ListenBrainz (TimeoutError)',
   ]);
 });
 
-// src/data/lastfm.ts reads Last.fm through fetchNowPlaying, then adds artwork itself, or logs its
-// own line and falls back to the committed snapshot, so the reader returns the reason and logs
-// nothing.
+// src/data/listenbrainz.ts reads ListenBrainz through fetchNowPlaying, then adds artwork itself, or
+// logs its own line and falls back to the committed snapshot, so the reader returns the reason and
+// logs nothing.
 test('fetchNowPlaying uses a 5,000 ms budget and returns safe reasons without logging', async () => {
   const timeout = AbortSignal.timeout;
   const budgets: number[] = [];
@@ -358,31 +384,31 @@ test('fetchNowPlaying uses a 5,000 ms budget and returns safe reasons without lo
     return timeout.call(AbortSignal, milliseconds);
   };
   try {
-    lastfm(() => recent([track]));
+    idleFrom(track);
     const { artwork: _, ...value } = idle;
-    assert.deepEqual(await fetchNowPlaying(key, 5_000), value);
+    assert.deepEqual(await fetchNowPlaying(5_000), value);
     assert.deepEqual(budgets, [5_000]);
     // The endpoint tests above pin each reason; these check the limit edge, silence and a safe name.
-    lastfm(() => new Response(`"${'x'.repeat(65_536)}"`));
-    assert.equal(await fetchNowPlaying(key, 5_000), 'RangeError');
-    lastfm(() => Promise.reject(new TypeError(`fetch failed: ${requests.at(-1)?.url}`)));
-    assert.equal(await fetchNowPlaying(key, 5_000), 'TypeError');
-    assert.equal(await fetchNowPlaying(undefined, 5_000), 'no LASTFM_API_KEY');
+    listenBrainz(() => new Response(`"${'x'.repeat(65_536)}"`));
+    assert.equal(await fetchNowPlaying(5_000), 'RangeError');
+    listenBrainz(() => Promise.reject(new TypeError(`fetch failed: ${requests.at(-1)?.url}`)));
+    assert.equal(await fetchNowPlaying(5_000), 'TypeError');
   } finally {
     AbortSignal.timeout = timeout;
   }
   assert.deepEqual(warnings, []);
 });
 
+const item = (track_name: string, artist_name: string, release_name: string) => ({
+  ...track,
+  track_metadata: { ...track.track_metadata, track_name, artist_name, release_name },
+});
+
 test('artwork found within 1.5 s is in the answer and kept for 30 days', async () => {
   const id = '20650fa6-385c-44c6-a12a-31a513589858';
   const value = { artist: 'Group', track: 'Other', album: 'Album' };
   musicbrainz = () => release(id, 'Album', 'Group');
-  lastfm(() =>
-    recent([
-      { ...track, name: 'Other', artist: { '#text': 'Group' }, album: { '#text': 'Album' } },
-    ]),
-  );
+  idleFrom(item('Other', 'Group', 'Album'));
   const body = await (await get()).json();
   await Promise.all(waits);
   const cover = `https://coverartarchive.org/release/${id}/front-250`;
@@ -406,9 +432,7 @@ test('a slower lookup answers without artwork and finishes under waitUntil', asy
     await searched;
     return release(id, 'Slow', 'Group');
   };
-  lastfm(() =>
-    recent([{ ...track, name: 'Late', artist: { '#text': 'Group' }, album: { '#text': 'Slow' } }]),
-  );
+  idleFrom(item('Late', 'Group', 'Slow'));
   const answered = get();
   (await deadline()).fire();
   assert.equal((await (await answered).json()).artwork, null);
@@ -435,9 +459,7 @@ test('a failing Cache API still answers the value, never a 5xx', async () => {
     put: () => Promise.reject(new Error('unavailable')),
   } as unknown as Cache;
   musicbrainz = () => release(id, 'Fault', 'Group');
-  lastfm(() =>
-    recent([{ ...track, name: 'Down', artist: { '#text': 'Group' }, album: { '#text': 'Fault' } }]),
-  );
+  idleFrom(item('Down', 'Group', 'Fault'));
   const response = await get(undefined, undefined, broken);
   await Promise.all(waits);
   assert.equal(response.status, 200);
@@ -452,7 +474,7 @@ test('a failing Cache API still answers the value, never a 5xx', async () => {
 for (const stalled of ['match', 'body']) {
   test(`a stalled artwork cache ${stalled} stays within the 1.5 s artwork deadline`, async () => {
     const value = { ...idle, album: `Stalled cache ${stalled}` };
-    lastfm(() => recent([{ ...track, album: { '#text': value.album } }]));
+    idleFrom(item('Song', 'Band', value.album));
     const blocked = {
       ...cache,
       match: async (url: string) => {
@@ -483,9 +505,7 @@ test('storing the artwork never holds the answer', async () => {
     put: () => new Promise(() => {}),
   } as unknown as Cache;
   musicbrainz = () => release(id, 'Stall', 'Group');
-  lastfm(() =>
-    recent([{ ...track, name: 'Held', artist: { '#text': 'Group' }, album: { '#text': 'Stall' } }]),
-  );
+  idleFrom(item('Held', 'Group', 'Stall'));
   const body = await (await get(undefined, undefined, stuck)).json();
   assert.equal(body.artwork, `https://coverartarchive.org/release/${id}/front-250`);
   assert.equal(deadlines[0].cleared, true);
@@ -524,10 +544,8 @@ test('a bound KV answers artwork the Cache API lacks, with no lookup, and refill
   const cover =
     'https://coverartarchive.org/release/7d1c2f8e-3a4b-4c5d-8e9f-0a1b2c3d4e5f/front-250';
   const kv = kvStore([[kvName(value), cover]]);
-  lastfm(() =>
-    recent([{ ...track, name: 'Kept', artist: { '#text': 'Store' }, album: { '#text': 'Shelf' } }]),
-  );
-  const body = await (await get({ LASTFM_API_KEY: key, ARTWORK: kv })).json();
+  idleFrom(item('Kept', 'Store', 'Shelf'));
+  const body = await (await get({ ARTWORK: kv })).json();
   await Promise.all(waits);
   assert.equal(body.artwork, cover);
   assert.equal(searches(), 0);
@@ -540,7 +558,7 @@ test('a bound KV answers artwork the Cache API lacks, with no lookup, and refill
   assert.equal(await refilled?.clone().text(), cover);
   // The Cache API answers first: with its entry back, KV is not read again.
   store.delete(answerUrl);
-  await get({ LASTFM_API_KEY: key, ARTWORK: kv });
+  await get({ ARTWORK: kv });
   assert.equal(kv.gets.length, 1);
 });
 
@@ -549,19 +567,15 @@ test('a found artwork is put in KV once, and a lookup that finds nothing is not'
   const value = { artist: 'Twice', track: 'Once', album: 'Written' };
   const kv = kvStore();
   musicbrainz = () => release(id, 'Written', 'Twice');
-  lastfm(() =>
-    recent([
-      { ...track, name: 'Once', artist: { '#text': 'Twice' }, album: { '#text': 'Written' } },
-    ]),
-  );
+  idleFrom(item('Once', 'Twice', 'Written'));
   const cover = `https://coverartarchive.org/release/${id}/front-250`;
-  assert.equal((await (await get({ LASTFM_API_KEY: key, ARTWORK: kv })).json()).artwork, cover);
+  assert.equal((await (await get({ ARTWORK: kv })).json()).artwork, cover);
   await Promise.all(waits);
   assert.deepEqual(kv.puts, [[kvName(value), cover]]);
   // Another data centre: no answer and no artwork in its Cache API, so KV answers.
   store.clear();
   const looked = searches();
-  assert.equal((await (await get({ LASTFM_API_KEY: key, ARTWORK: kv })).json()).artwork, cover);
+  assert.equal((await (await get({ ARTWORK: kv })).json()).artwork, cover);
   await Promise.all(waits);
   // The answer came from KV's second read, not from artwork.ts's remembered lookup.
   assert.equal(kv.gets.length, 2);
@@ -569,11 +583,9 @@ test('a found artwork is put in KV once, and a lookup that finds nothing is not'
   assert.equal(kv.puts.length, 1);
   // A track MusicBrainz cannot match writes nothing.
   musicbrainz = () => Response.json({ releases: [] });
-  lastfm(() =>
-    recent([{ ...track, name: 'None', artist: { '#text': 'Bare' }, album: { '#text': 'Plain' } }]),
-  );
+  idleFrom(item('None', 'Bare', 'Plain'));
   store.clear();
-  assert.equal((await (await get({ LASTFM_API_KEY: key, ARTWORK: kv })).json()).artwork, null);
+  assert.equal((await (await get({ ARTWORK: kv })).json()).artwork, null);
   await Promise.all(waits);
   assert.equal(kv.puts.length, 1);
 });
@@ -582,10 +594,8 @@ test('a failing KV counts as a miss and never holds or breaks the answer', async
   const id = '1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e';
   const kv = kvStore([], true);
   musicbrainz = () => release(id, 'Broken', 'Kv');
-  lastfm(() =>
-    recent([{ ...track, name: 'Fails', artist: { '#text': 'Kv' }, album: { '#text': 'Broken' } }]),
-  );
-  const response = await get({ LASTFM_API_KEY: key, ARTWORK: kv });
+  idleFrom(item('Fails', 'Kv', 'Broken'));
+  const response = await get({ ARTWORK: kv });
   await Promise.all(waits);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('cache-control'), shared);
@@ -604,18 +614,15 @@ test('a stalled KV costs at most the 1.5 s wait, and the lookup still fills the 
   // A KV that never settles, read or write.
   const kv = { get: () => new Promise<null>(() => {}), put: () => new Promise<void>(() => {}) };
   musicbrainz = () => release(id, 'Never', 'Stuck');
-  lastfm(() =>
-    recent([
-      { ...track, name: 'Hangs', artist: { '#text': 'Stuck' }, album: { '#text': 'Never' } },
-    ]),
-  );
-  const answered = get({ LASTFM_API_KEY: key, ARTWORK: kv });
+  idleFrom(item('Hangs', 'Stuck', 'Never'));
+  const answered = get({ ARTWORK: kv });
   (await deadline()).fire();
   const response = await answered;
   assert.equal(response.status, 200);
   assert.equal((await response.json()).artwork, null);
-  // The lookup runs after the wait and still keeps the artwork for the next answer.
-  for (let turn = 0; turn < 200 && !store.has(artworkUrl(value)); turn++) {
+  // The lookup runs after the wait and still keeps the artwork for the next answer (up to 1.1 s
+  // MusicBrainz spacing after the previous test's search).
+  for (let turn = 0; turn < 400 && !store.has(artworkUrl(value)); turn++) {
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
   assert.equal(
@@ -635,12 +642,8 @@ test('a KV that throws synchronously counts as a miss', async () => {
     },
   };
   musicbrainz = () => release(id, 'Thrown', 'Sync');
-  lastfm(() =>
-    recent([
-      { ...track, name: 'Throws', artist: { '#text': 'Sync' }, album: { '#text': 'Thrown' } },
-    ]),
-  );
-  const response = await get({ LASTFM_API_KEY: key, ARTWORK: kv });
+  idleFrom(item('Throws', 'Sync', 'Thrown'));
+  const response = await get({ ARTWORK: kv });
   assert.equal(response.status, 200);
   assert.equal(
     (await response.json()).artwork,
@@ -664,10 +667,8 @@ test('a KV key over 512 bytes misses quietly, and the lookup answers', async () 
         : kv.put(name, url),
   };
   musicbrainz = () => release(id, title, 'Long');
-  lastfm(() =>
-    recent([{ ...track, name: 'Wide', artist: { '#text': 'Long' }, album: { '#text': title } }]),
-  );
-  const response = await get({ LASTFM_API_KEY: key, ARTWORK: limited });
+  idleFrom(item('Wide', 'Long', title));
+  const response = await get({ ARTWORK: limited });
   await Promise.all(waits);
   assert.equal(response.status, 200);
   assert.equal(
@@ -697,12 +698,8 @@ test('the cache and KV puts both start, and neither holds the answer', async () 
     },
   };
   musicbrainz = () => release(id, 'Puts', 'Both');
-  lastfm(() =>
-    recent([
-      { ...track, name: 'Pending', artist: { '#text': 'Both' }, album: { '#text': 'Puts' } },
-    ]),
-  );
-  const response = await get({ LASTFM_API_KEY: key, ARTWORK: kv }, undefined, stuck);
+  idleFrom(item('Pending', 'Both', 'Puts'));
+  const response = await get({ ARTWORK: kv }, undefined, stuck);
   assert.equal(
     (await response.json()).artwork,
     `https://coverartarchive.org/release/${id}/front-250`,
@@ -713,7 +710,7 @@ test('the cache and KV puts both start, and neither holds the answer', async () 
   assert.deepEqual(kvPuts, [kvName(value)]);
   // A KV hit's refill of a stuck cache never holds the answer either.
   const hit = kvStore([[kvName(value), 'https://coverartarchive.org/release/x/front-250']]);
-  const again = await get({ LASTFM_API_KEY: key, ARTWORK: hit }, undefined, stuck);
+  const again = await get({ ARTWORK: hit }, undefined, stuck);
   assert.equal((await again.json()).artwork, 'https://coverartarchive.org/release/x/front-250');
 });
 
