@@ -26,8 +26,7 @@ export interface Shelf {
 
 // Mirrors shelf.ts without zod to keep client JS within budget: numeric year, rating, page and
 // plays; strings for the rest. Years run from 1000 to 9999, ratings from 0.5 to 5 in half stars,
-// and pages and plays from 1, short of 2^53.
-const count = /^[1-9]\d{0,14}$/;
+// and pages and plays are positive safe integers.
 const patterns: Record<string, RegExp> = {
   title: /\S/,
   creator: /\S/,
@@ -35,15 +34,22 @@ const patterns: Record<string, RegExp> = {
   date: /^\d{4}-\d\d-\d\d$/,
   year: /^[1-9]\d{3}$/,
   rating: /^(0\.5|[1-4](\.5)?|5)$/,
-  page: count,
-  plays: count,
 };
 // A date must also exist: 2026-02-30 is not one, whether Date rejects it or rolls it over.
-const check = (name: string, value: unknown) =>
-  typeof value === (/year|rating|page|plays/.test(name) ? 'number' : 'string') &&
-  patterns[name].test(value as string) &&
-  (name !== 'date' ||
-    new Date(value as string).getUTCDate() === Number((value as string).slice(8)));
+const check = (name: string, value: unknown) => {
+  if (name === 'page' || name === 'plays') {
+    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1;
+  }
+  if (!Object.hasOwn(patterns, name)) {
+    return false;
+  }
+  return (
+    typeof value === (name === 'year' || name === 'rating' ? 'number' : 'string') &&
+    patterns[name].test(String(value)) &&
+    (name !== 'date' ||
+      new Date(value as string).getUTCDate() === Number((value as string).slice(8)))
+  );
+};
 // Each row's field names, sorted, the optional ones in parentheses: left out when unknown, never
 // null.
 const rows = {
@@ -155,12 +161,13 @@ export function shelfText(
 const checked = <T>(name: keyof typeof rows, row: T) => (fits(row, rows[name]) ? row : null);
 
 // Hardcover's reading row: user 191390 is the owner's public id, so no `me` query is needed.
-// The Function sends HARDCOVER_TOKEN. Status 2 is "currently reading". The latest updated
-// book and its latest read win; the outer limit only trims the answer.
+// The Function sends HARDCOVER_TOKEN. Status 2 is "currently reading", and privacy_setting_id 1
+// limits results to public books. The latest updated book and its latest read win; the outer limit
+// only trims the answer.
 export const hardcover = 'https://api.hardcover.app/v1/graphql';
 export const readingQuery = `{
   user_books(
-    where: { user_id: { _eq: 191390 }, status_id: { _eq: 2 } }
+    where: { user_id: { _eq: 191390 }, status_id: { _eq: 2 }, privacy_setting_id: { _eq: 1 } }
     order_by: { updated_at: desc }
     limit: 1
   ) {
@@ -228,17 +235,24 @@ const named: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', a
 const open = /<([A-Za-z_][\w.:-]*)(?:\s+[^\s=/>]+\s*=\s*(?:"[^"]*"|'[^']*'))*\s*(\/?)>/y;
 const close = /<\/([A-Za-z_][\w.:-]*)\s*>/y;
 
+const xmlChar = (point: number) =>
+  point === 0x9 ||
+  point === 0xa ||
+  point === 0xd ||
+  (point >= 0x20 && point <= 0xd7ff) ||
+  (point >= 0xe000 && point <= 0xfffd) ||
+  (point >= 0x10000 && point <= 0x10ffff);
+
 // Ordinary XML text with its five entities and character references decoded, once; null when it has
-// an entity XML does not define, or a bare &.
+// an entity XML does not define, a disallowed XML 1.0 Char, or a bare &.
 function decode(raw: string) {
   let bad = false;
   const decoded = raw.replace(/&([^;&]*);?/g, (match, name: string) => {
     const code = /^#(?:x([0-9a-f]+)|(\d+))$/i.exec(name);
     const point = code ? Number.parseInt(code[1] ?? code[2], code[1] ? 16 : 10) : Number.NaN;
-    const ok =
-      match.endsWith(';') && (Object.hasOwn(named, name) || (point > 0 && point <= 0x10ffff));
-    bad ||= !ok || (point >= 0xd800 && point <= 0xdfff);
-    return ok && !bad ? (named[name] ?? String.fromCodePoint(point)) : '';
+    const ok = match.endsWith(';') && (Object.hasOwn(named, name) || xmlChar(point));
+    bad ||= !ok;
+    return ok ? (named[name] ?? String.fromCodePoint(point)) : '';
   });
   return bad ? null : decoded;
 }

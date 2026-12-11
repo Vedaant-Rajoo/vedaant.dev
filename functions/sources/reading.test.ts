@@ -65,6 +65,7 @@ test('asks Hardcover with the token and the query alone, within 3 s', async () =
     'Content-Type': 'application/json',
   });
   assert.deepEqual(JSON.parse(String(init?.body)), { query: readingQuery });
+  assert.match(readingQuery, /privacy_setting_id: \{ _eq: 1 \}/);
   assert.ok(init?.signal instanceof AbortSignal);
 });
 

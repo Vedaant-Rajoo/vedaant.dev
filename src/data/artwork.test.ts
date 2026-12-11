@@ -4,7 +4,7 @@ import { artworkKey, getArtwork } from './artwork';
 import type { NowPlaying } from './now-playing';
 
 test('artwork validates matches, prefers the album, caches requests and fails closed', {
-  timeout: 20_000,
+  timeout: 25_000,
 }, async () => {
   const original = globalThis.fetch;
   const ids = [
@@ -85,14 +85,58 @@ test('artwork validates matches, prefers the album, caches requests and fails cl
     );
     assert.equal(calls, 9);
 
+    // Transient network errors and HTTP 503 evict from the cache so a retry succeeds.
     fail = true;
     assert.equal(await getArtwork({ ...value, album: 'Offline' }), null);
-    assert.equal(await getArtwork({ ...value, album: 'Offline' }), null);
     assert.equal(calls, 10);
+    fail = false;
+    assert.equal(
+      await getArtwork({ ...value, album: 'Offline' }),
+      `https://coverartarchive.org/release/${ids[0]}/front-250`,
+    );
+    assert.equal(calls, 13);
     for (let i = 1; i < searches.length; i++) {
       assert.ok(searches[i] - searches[i - 1] >= 1090);
     }
-    fail = false;
+
+    let transient = true;
+    globalThis.fetch = async (input) => {
+      calls++;
+      if (String(input).includes('musicbrainz.org')) {
+        if (transient) {
+          return new Response('busy', { status: 503 });
+        }
+        return Response.json({
+          releases: [{ id: ids[0], title: 'Retry503', 'artist-credit': credited }],
+        });
+      }
+      return new Response(null, { headers: { 'Content-Type': 'image/jpeg' } });
+    };
+    assert.equal(await getArtwork({ ...value, album: null, track: 'Retry503' }), null);
+    transient = false;
+    assert.equal(
+      await getArtwork({ ...value, album: null, track: 'Retry503' }),
+      `https://coverartarchive.org/release/${ids[0]}/front-250`,
+    );
+
+    let big = true;
+    globalThis.fetch = async (input) => {
+      if (String(input).includes('musicbrainz.org')) {
+        if (big) {
+          return new Response(`"${'x'.repeat(270_000)}"`);
+        }
+        return Response.json({
+          releases: [{ id: ids[0], title: 'TooBig', 'artist-credit': credited }],
+        });
+      }
+      return new Response(null, { headers: { 'Content-Type': 'image/jpeg' } });
+    };
+    assert.equal(await getArtwork({ ...value, album: null, track: 'TooBig' }), null);
+    big = false;
+    assert.equal(
+      await getArtwork({ ...value, album: null, track: 'TooBig' }),
+      `https://coverartarchive.org/release/${ids[0]}/front-250`,
+    );
 
     globalThis.fetch = async () => Response.json({ releases: {} });
     assert.equal(await getArtwork({ ...value, album: 'Malformed' }), null);
@@ -116,7 +160,9 @@ test('artwork validates matches, prefers the album, caches requests and fails cl
     assert.equal(await getArtwork({ ...value, album: title }), null);
 
     let escapedQuery: string | null = null;
+    let missCalls = 0;
     globalThis.fetch = async (input) => {
+      missCalls++;
       escapedQuery = new URL(String(input)).searchParams.get('query');
       return Response.json({ releases: [] });
     };
@@ -124,6 +170,11 @@ test('artwork validates matches, prefers the album, caches requests and fails cl
       await getArtwork({ ...value, album: null, track: 'Song " OR *', artist: 'Band\\name' }),
       null,
     );
+    assert.equal(
+      await getArtwork({ ...value, album: null, track: 'Song " OR *', artist: 'Band\\name' }),
+      null,
+    );
+    assert.equal(missCalls, 1);
     assert.equal(escapedQuery, 'release:"Song \\" OR *" AND artist:"Band\\\\name"');
   } finally {
     globalThis.fetch = original;

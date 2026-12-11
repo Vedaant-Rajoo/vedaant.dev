@@ -25,6 +25,7 @@ test('absolute() leaves links that resolve alike, and text outside tags', () => 
     '<a href="mailto:x@example.com">m</a>',
     '<code>&lt;a href="/y"&gt;</code> a &lt; b',
     '<a title="Example href=/sample" data-src="/b">',
+    '<a href="http://[bad">x</a>',
     '<br/><hr>',
   ]) {
     assert.equal(absolute(html, page), html);
@@ -53,6 +54,7 @@ test('item() escapes every value and refuses a character XML cannot carry', () =
   for (const code of [1, 0xd800, 0xfffe]) {
     assert.throws(() => item({ ...fields, title: `a${String.fromCharCode(code)}b` }), /U\+/);
   }
+  assert.throws(() => item({ ...fields, published: 'not-a-date' }), /invalid published date/);
 });
 
 test('rss() puts the items in a channel, in order, and is the channel alone with none', () => {

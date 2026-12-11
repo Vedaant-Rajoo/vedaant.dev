@@ -42,14 +42,8 @@ const song = (value: unknown) =>
       : value,
   );
 
-// The track or release page on ListenBrainz, normalized; null unless it is an https URL on
-// listenbrainz.org without credentials. It ends up in an href.
-const page = (value: unknown) => {
-  const raw = text(value);
-  const url = raw !== null && URL.canParse(raw) ? new URL(raw) : null;
-  const safe = url?.protocol === 'https:' && url.username === '' && url.password === '';
-  return safe && url.host === 'listenbrainz.org' ? url.href : null;
-};
+const trackUrl =
+  /^https:\/\/listenbrainz\.org\/(?:track|release)\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 
 const link = (meta: NonNullable<Listen['track_metadata']>) => {
   const recording =
@@ -98,7 +92,9 @@ export function toNowPlaying(body: unknown, live = false, now = Date.now()): Now
 const states = new Set<unknown>(['live', 'idle', 'empty']);
 const cover =
   /^https:\/\/coverartarchive\.org\/release\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\/front-250$/i;
-const optional = (value: unknown) => value === null || typeof value === 'string';
+export const isArtwork = (value: unknown): value is string =>
+  typeof value === 'string' && cover.test(value);
+const nonEmpty = (value: unknown) => typeof value === 'string' && value !== '';
 // A whole minute, written as toNowPlaying writes it. coding.ts repeats this: change both together.
 export const minute = (value: unknown) => {
   const time = typeof value === 'string' ? Date.parse(value) : Number.NaN;
@@ -107,16 +103,27 @@ export const minute = (value: unknown) => {
 
 // Checks a parsed /api/now-playing body: the committed snapshot's seven fields and nothing else,
 // each in the form the Function writes; null for anything else, so the hub treats it as a failure.
-// The link must pass page() unchanged and the artwork must be a Cover Art Archive thumbnail,
-// because they end up in an href and an <img src>.
+// The link must match ListenBrainz's track/release UUID path and the artwork must be a Cover Art
+// Archive thumbnail, because they end up in an href and an <img src>.
 export function fromLive(body: unknown): NowPlaying | null {
   const { state, track, artist, album, at, url, artwork } = (body ?? {}) as Record<string, unknown>;
+  if (!states.has(state)) {
+    return null;
+  }
   const valid =
-    states.has(state) &&
-    [track, artist, album].every(optional) &&
-    (at === null || minute(at)) &&
-    (url === null || (typeof url === 'string' && page(url) === url)) &&
-    (artwork === null || (typeof artwork === 'string' && cover.test(artwork)));
+    state === 'empty'
+      ? track === null &&
+        artist === null &&
+        album === null &&
+        at === null &&
+        url === null &&
+        artwork === null
+      : nonEmpty(track) &&
+        nonEmpty(artist) &&
+        (album === null || nonEmpty(album)) &&
+        minute(at) &&
+        (url === null || (typeof url === 'string' && trackUrl.test(url))) &&
+        (artwork === null || isArtwork(artwork));
   return valid ? ({ state, track, artist, album, at, url, artwork } as NowPlaying) : null;
 }
 

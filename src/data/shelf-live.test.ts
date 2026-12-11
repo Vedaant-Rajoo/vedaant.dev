@@ -83,9 +83,21 @@ test('entities decode once, CDATA stays literal, and markup in text is not an it
   assert.equal(title('&amp;lt;'), '&lt;');
   assert.equal(title('<![CDATA[Tom &amp; Jerry <3]]>'), 'Tom &amp; Jerry <3');
   assert.equal(title('Up<!-- a comment -->'), 'Up');
-  for (const bad of ['AT&T', '&nbsp;', '&#0;', '&#xD800;', '&#x110000;', '&constructor;']) {
+  for (const bad of [
+    'AT&T',
+    '&nbsp;',
+    '&#0;',
+    '&#1;',
+    '&#x0B;',
+    '&#xD800;',
+    '&#xFFFE;',
+    '&#xFFFF;',
+    '&#x110000;',
+    '&constructor;',
+  ]) {
     assert.equal(title(bad), null, bad);
   }
+  assert.equal(title('A&#9;B&#10;C&#x2019;s'), 'A\tB\nC\u2019s');
   // A description or comment that looks like a later, more recent entry is not one.
   const fake = entry({ watchedDate: '2030-01-01', filmTitle: 'Fake', filmYear: '2030' });
   for (const extra of [
@@ -199,7 +211,10 @@ test('toReading: the first current book, its authors and its latest read', () =>
     page: 120,
   });
   assert.equal(toReading(books()), undefined);
-  assert.match(readingQuery, /user_id: \{ _eq: 191390 \}, status_id: \{ _eq: 2 \}/);
+  assert.match(
+    readingQuery,
+    /user_id: \{ _eq: 191390 \}, status_id: \{ _eq: 2 \}, privacy_setting_id: \{ _eq: 1 \}/,
+  );
   assert.match(readingQuery, /order_by: \{ updated_at: desc \}\s+limit: 1/);
   assert.match(readingQuery, /user_book_reads\(order_by: \{ id: desc \}, limit: 1\)/);
 });
@@ -331,6 +346,26 @@ test("the hub's checks take shelf.json's rows and null, and nothing else", () =>
   for (const [name, row] of bad) {
     assert.equal(shelfFromLive({ [name]: row }), null, JSON.stringify(row));
   }
+  assert.deepEqual(shelfFromLive({ reading: { 'creator,title': 'T' }, lastWatched: null }), {
+    lastWatched: null,
+  });
+  assert.equal(shelfFromLive({ reading: { 'creator,title': 'T' } }), null);
+  assert.deepEqual(
+    shelfFromLive({
+      reading: { title: 'T', creator: 'C', page: 1_000_000_000_000_000 },
+      listening: { title: 'A', creator: 'B', plays: 1_000_000_000_000_000 },
+    }),
+    {
+      reading: { title: 'T', creator: 'C', page: 1_000_000_000_000_000 },
+      listening: { title: 'A', creator: 'B', plays: 1_000_000_000_000_000 },
+    },
+  );
+  assert.equal(
+    shelfFromLive({
+      reading: { title: 'T', creator: 'C', page: Number.MAX_SAFE_INTEGER + 1 },
+    }),
+    null,
+  );
 });
 
 // A row widget, as shelfText reads it.

@@ -1,4 +1,7 @@
+import { read } from '../../functions/answer';
 import type { NowPlaying } from './now-playing';
+
+const searchLimit = 262_144;
 
 type Release = { id?: unknown; title?: unknown; 'artist-credit'?: { name?: unknown }[] };
 const normalize = (text: unknown) =>
@@ -13,8 +16,8 @@ const credited = (release: Release, artist: string) =>
   Array.isArray(release['artist-credit']) &&
   release['artist-credit'].some((credit) => normalize(credit?.name) === artist);
 
-// shortcut: cache successes and misses for the module's lifetime, one build or one Worker instance
-// of the Function; a new one retries failed lookups.
+// shortcut: cache successes and definite misses for the module's lifetime, one build or one
+// Worker instance of the Function; transient errors evict from the cache so a later call retries.
 const cache = new Map<string, Promise<string | null>>();
 let due = 0;
 let queue = Promise.resolve();
@@ -29,7 +32,13 @@ export function getArtwork(value: NowPlaying): Promise<string | null> {
   const key = artworkKey(value);
   let pending = cache.get(key);
   if (!pending) {
-    pending = queue.then(() => lookup(value)).catch(() => null);
+    const attempt = queue.then(() => lookup(value));
+    pending = attempt.catch(() => {
+      if (cache.get(key) === pending) {
+        cache.delete(key);
+      }
+      return null;
+    });
     cache.set(key, pending);
     queue = pending.then(() => {});
   }
@@ -55,9 +64,10 @@ async function lookup(value: NowPlaying): Promise<string | null> {
       },
     );
     if (!response.ok) {
-      return null;
+      await response.body?.cancel();
+      throw new Error(`MusicBrainz HTTP ${response.status}`);
     }
-    const body = (await response.json()) as { releases?: Release[] } | null;
+    const body = JSON.parse(await read(response, searchLimit)) as { releases?: Release[] } | null;
     const rows = body?.releases;
     const releases = (Array.isArray(rows) ? rows : []).filter(
       (row) =>
@@ -83,6 +93,10 @@ async function cover(releases: Release[], signal: AbortSignal): Promise<string |
     // shortcut: use CAA's 250px thumbnail; add resizing if measured transfer costs warrant it.
     if (image.ok && image.headers.get('content-type')?.startsWith('image/')) {
       return url;
+    }
+    await image.body?.cancel();
+    if (image.status >= 500 || image.status === 429) {
+      throw new Error(`CAA HTTP ${image.status}`);
     }
   }
   return null;
