@@ -130,7 +130,11 @@ if (button && time) {
     tick();
     // A page shown again, also from the back/forward cache, updates at once, not when a timer that
     // the browser slowed or paused fires.
-    addEventListener('visibilitychange', tick);
+    addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        tick();
+      }
+    });
   } catch {}
 }
 
