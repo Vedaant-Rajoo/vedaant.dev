@@ -28,7 +28,7 @@ const credit = credits[props.kind];
     them with readingCell's or watchedCell's texts. Each line has its height and truncates, and the
     date fills a box as wide as its longest text, which a narrow cell or enlarged text moves under
     the label for a value and null alike, so no text changes the height. The links break onto a
-    second line only when enlarged text needs it, a row gap apart as wide as one overhang, so
+    only the width moves the text under the tile, a row gap apart twice as wide as one overhang, so
     neither 44px target covers the other's line. pages.ts checks the data-row="name" holder. */}
 <div
   data-widget={props.kind}
@@ -69,8 +69,8 @@ const credit = credits[props.kind];
       </span>
     </span>
   </div>
-  <div class="mt-auto flex flex-wrap items-center justify-between gap-x-1 gap-y-3.5 pt-2">
-    <a href="/shelf" class="meta target link -my-3.5 text-xs text-fg-3"><span>shelf<Arrow>→</Arrow></span></a>
+  <div class="mt-auto flex flex-wrap items-center justify-between gap-x-1 gap-y-7 pt-2">
+    <a href="/shelf" class="meta target link -my-3.5 text-xs text-fg-3"><span>shelf<span class="sr-only"> · {text.label}</span><Arrow>→</Arrow></span></a>
     <a href={credit.href} class="meta target link -my-3.5 ml-auto text-xs text-fg-3"
       ><span>{credit.label}<Arrow>↗</Arrow></span></a
     >

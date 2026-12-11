@@ -14,7 +14,7 @@ const updated = `${built.year}-${built.month}-${built.day}`;
       <span>email<Arrow>→</Arrow></span>
     </a>
     <a href="/resume.pdf" class="box">
-      <span>résumé<span class="inline-block ps-1">· <time datetime={site.resume.updated} class="text-xs">{resumeMonth}</time></span><Arrow>↗</Arrow></span>
+      <span>résumé<span class="sr-only"> (PDF)</span><span class="inline-block ps-1">· <time datetime={site.resume.updated} class="text-xs">{resumeMonth}</time></span><Arrow>↗</Arrow></span>
     </a>
     {
       Object.entries(site.socials).map(([name, href]) => (

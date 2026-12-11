@@ -23,7 +23,7 @@ const text = presenceText(state, value);
   data-state={state}
   data-fixture={Astro.props.value || Astro.props.state ? '' : undefined}
   aria-live="off"
-  aria-busy={state === 'loading' ? 'true' : 'false'}
+  aria-busy={state === 'loading' ? 'true' : undefined}
   class="meta min-h-4 min-w-0 truncate text-sm font-medium leading-(--lh-snug) text-fg-3"
 >
   <bdi data-presence="city">{from}</bdi>{' · '}<span data-live-dot aria-hidden="true"></span><span data-presence="state"

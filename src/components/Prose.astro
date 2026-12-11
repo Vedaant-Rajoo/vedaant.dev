@@ -1,7 +1,8 @@
 ---
+import { labelCodeBlocks } from '../data/prose';
 import CodeCopy from './CodeCopy.astro';
 
-const html = await Astro.slots.render('default');
+const html = labelCodeBlocks(await Astro.slots.render('default'));
 const hasCode = html.includes('<pre');
 ---
 
@@ -54,7 +55,7 @@ const hasCode = html.includes('<pre');
       margin-block-start: calc(var(--sp-unit) * 2);
     }
     /* The label column for case-study decisions (chose, over, because): 96px mono label beside a
-       dd of at least 11rem. */
+       dd of at least 18rem so narrow phones stack cleanly rather than wrapping at ~30 chars. */
     .prose dl {
       display: flex;
       flex-wrap: wrap;
@@ -72,7 +73,7 @@ const hasCode = html.includes('<pre');
       color: var(--c-fg-3);
     }
     .prose dl > dd {
-      flex: 1 1 max(calc(var(--sp-unit) * 44), 100% - calc(var(--sp-unit) * 28));
+      flex: 1 1 max(calc(var(--sp-unit) * 72), 100% - calc(var(--sp-unit) * 28));
       min-width: 0;
     }
     .prose a {

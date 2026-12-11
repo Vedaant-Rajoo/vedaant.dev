@@ -23,7 +23,8 @@ const lists = [
     </p>
     <p class="text-fg-2">{summary}</p>
   </header>
-  <section>
+  <section aria-labelledby="shelf-live">
+    <h2 id="shelf-live" class="sr-only">right now</h2>
     {/* biome-ignore lint/a11y/noRedundantRoles: Safari drops list semantics when list-style is none. */}
     <ul role="list" class="divide-y divide-line">
       <ShelfRow kind="reading" />

@@ -113,7 +113,7 @@ const Text = split ? 'a' : 'span';
                 href={link.href}
                 class="target link relative -my-2.5 justify-end"
               >
-                <span>{link.label}{link.href.startsWith('https://') && <Arrow>↗</Arrow>}</span>
+                <span>{link.label}{!live && <span class="sr-only"> ({title})</span>}{link.href.startsWith('https://') && <Arrow>↗</Arrow>}</span>
               </a>
             )
           }

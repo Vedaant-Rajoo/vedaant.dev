@@ -52,7 +52,7 @@ const image = {
     if they matter. */}
 <div class="flex flex-col justify-between gap-3.5 rounded-lg border border-line px-4.5 pt-2 pb-4">
   {/* biome-ignore lint/a11y/useValidAnchor: the href is the track's URL, set by the hub; without one this is no link. */}
-  <a {...root} class="-mx-2 flex flex-col gap-2.5 rounded-sm px-2 py-2 transition-colors duration-(--d-2)">
+  <a {...root} class="-mx-2 flex flex-col gap-2.5 rounded-sm px-2 py-2 transition-[background-color] duration-(--d-2)">
     <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
       <span class="meta text-xs text-fg-3">now playing</span>
       <span class="meta ml-auto flex h-5 w-16 shrink-0 items-center justify-end text-xs whitespace-nowrap text-fg-3"
@@ -104,7 +104,7 @@ const image = {
        render an image's ::after only while it is broken, never once it loads, so this one covers
        the image's box with the tile as NowPlaying.astro draws it: its fill and its ♪. */
     [data-now-playing="artwork"]::after {
-      content: "♪";
+      content: "♪" / "";
       position: absolute;
       inset: 0;
       display: flex;

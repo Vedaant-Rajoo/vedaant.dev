@@ -82,12 +82,12 @@ const link = 'target link flex-1 basis-48';
         <nav aria-label="Other writing" class="piece-links meta flex flex-wrap gap-2 border-t border-line pt-6 text-sm">
           {previous && (
             <a href={`/writing/${previous.id}`} class={link}>
-              <span><Arrow>←</Arrow>{previous.data.title}</span>
+              <span><Arrow>←</Arrow><span class="sr-only">Previous: </span>{previous.data.title}</span>
             </a>
           )}
           {next && (
             <a href={`/writing/${next.id}`} class={`${link} justify-end text-right`}>
-              <span>{next.data.title}<Arrow>→</Arrow></span>
+              <span><span class="sr-only">Next: </span>{next.data.title}<Arrow>→</Arrow></span>
             </a>
           )}
         </nav>
