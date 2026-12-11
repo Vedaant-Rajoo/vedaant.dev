@@ -1,5 +1,6 @@
 ---
 import { Font } from 'astro:assets';
+import { buildId } from 'virtual:build-id';
 import Footer from '../components/Footer.astro';
 import Nav from '../components/Nav.astro';
 import { site } from '../data/site';
@@ -107,7 +108,7 @@ const jsonLd =
       <main id="content" tabindex="-1"><slot /></main>
       <Footer />
     </div>
-    <presence-hub hidden=""></presence-hub>
+    <presence-hub hidden="" data-built={buildId}></presence-hub>
     {/* The scripts every page loads, as one module: pages.ts counts gzip per module, and each
         separate one costs its own header and dictionary. presence-hub loads first so an error in
         theme or copy cannot stop live updates. */}

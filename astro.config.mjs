@@ -1,6 +1,9 @@
+import { mkdirSync, writeFileSync } from 'node:fs';
 import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, envField, fontProviders } from 'astro/config';
+
+const buildId = Date.now().toString(36);
 
 export default defineConfig({
   // The production origin: canonical and Open Graph URLs name it on every build, previews
@@ -16,7 +19,40 @@ export default defineConfig({
   // sitemap-index.xml lists every page the build makes, in that slash form. A draft has no
   // page outside astro dev (pieces(), hasCaseStudy), so it cannot appear; the integration leaves out
   // the 404 and endpoints such as /feed.xml. The résumé is a file, not a page, so it is named.
-  integrations: [sitemap({ customPages: ['https://vedaantrajoo.com/resume.pdf'] })],
+  // Every page adds a build-id virtual constant (Base.astro) and emits _astro/build.txt so edge
+  // and browser caches scope /api/activity and /api/now-playing to this deploy.
+  integrations: [
+    sitemap({ customPages: ['https://vedaantrajoo.com/resume.pdf'] }),
+    {
+      name: 'build-id',
+      hooks: {
+        'astro:config:setup': ({ updateConfig }) => {
+          updateConfig({
+            vite: {
+              plugins: [
+                {
+                  name: 'virtual-build-id',
+                  resolveId(id) {
+                    return id === 'virtual:build-id' ? '\0virtual:build-id' : undefined;
+                  },
+                  load(id) {
+                    return id === '\0virtual:build-id'
+                      ? `export const buildId = ${JSON.stringify(buildId)};`
+                      : undefined;
+                  },
+                },
+              ],
+            },
+          });
+        },
+        'astro:build:done': ({ dir }) => {
+          const out = new URL('_astro/', dir);
+          mkdirSync(out, { recursive: true });
+          writeFileSync(new URL('build.txt', out), buildId);
+        },
+      },
+    },
+  ],
   // Committed latin variable files (fontsource 5.3.0; licence in src/assets/fonts/OFL.txt), one
   // per family, so the build needs no network. The sans subset also includes ← → ↗ from
   // google/fonts ofl/geist/Geist[wght].ttf, version 1.800, matching its existing glyphs.

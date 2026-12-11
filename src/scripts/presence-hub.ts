@@ -13,6 +13,14 @@ import type { Parts } from './now-feed';
 type Value = NowPlaying | Coding | Shelf | Parts | NonNullable<Parts[keyof Parts]>;
 // Seconds before the next poll after one, two and three or more failures in a row.
 const waits = [120, 240, 600];
+let built = '';
+
+function lifetime(headers: Headers) {
+  const expires = Date.parse(headers.get('expires') as string);
+  const date = Date.parse(headers.get('date') as string);
+  const age = Math.max(Number(headers.get('age')) || 0, 0);
+  return Number.isNaN(date) ? expires - Date.now() : expires - date - age * 1000;
+}
 
 class Feed {
   widgets: HTMLElement[] = [];
@@ -53,13 +61,15 @@ class Feed {
   poll = async () => {
     this.busy = true;
     let value: Value | null = null;
-    let stale: number | undefined;
+    let remaining: number | undefined;
     try {
       // One 5 s budget for the request and its body; the Functions answer within about 4 s. The
-      // browser's cache answers while the last answer is fresh.
-      const response = await fetch(this.path, { signal: AbortSignal.timeout(5_000) });
+      // browser's cache answers while the last answer is fresh. Scoping by build ID isolates
+      // cached answers across deploys while the Function ignores visitor query params.
+      const url = built ? `${this.path}?b=${encodeURIComponent(built)}` : this.path;
+      const response = await fetch(url, { signal: AbortSignal.timeout(5_000) });
       value = response.ok ? this.read(await response.json()) : null;
-      stale = Date.parse(response.headers.get('expires') as string);
+      remaining = lifetime(response.headers);
     } catch {}
     this.failures = value ? 0 : this.failures + 1;
     this.last = value ?? this.last;
@@ -72,14 +82,12 @@ class Feed {
       } catch {}
     }
     this.busy = false;
-    // After a success, when the answer goes stale, so the next poll finds the browser's copy stale
-    // too; never within a minute, which also bounds a clock ahead of the Function's, and a minute
-    // when the answer names no time. After failures, the backoff.
-    // shortcut: a client clock behind the server delays polling; correct for skew if reported.
+    // After a success, wait for the server-computed remaining lifetime so client clock skew
+    // neither delays nor accelerates polling; never within a minute, or a minute when missing.
     const now = Date.now();
     this.due = this.failures
       ? now + waits[Math.min(this.failures, 3) - 1] * 1000
-      : Math.max(stale as number, now + 60_000) || now + 60_000;
+      : now + (Math.max(remaining as number, 60_000) || 60_000);
     this.schedule();
   };
 
@@ -175,10 +183,12 @@ customElements.define(
   'presence-hub',
   class extends HTMLElement {
     connectedCallback() {
+      built = this.dataset.built ?? '';
       start();
     }
 
     disconnectedCallback() {
+      built = '';
       removeEventListener('visibilitychange', schedule);
       for (const feed of feeds) {
         feed.widgets = [];

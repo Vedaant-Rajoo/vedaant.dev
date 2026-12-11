@@ -70,6 +70,7 @@ let hub: Hub & { connectedCallback(): void; disconnectedCallback(): void };
 Object.assign(globalThis, {
   HTMLElement: class {
     ownerDocument = page;
+    dataset: Record<string, string> = {};
   },
   HTMLTimeElement: Time,
   document: page,
@@ -119,6 +120,7 @@ const answer =
         'cache-control': `public, max-age=${seconds}, s-maxage=${seconds}`,
         date: new Date(now - age * 1000).toUTCString(),
         expires: new Date(now + (seconds - age) * 1000).toUTCString(),
+        ...(age ? { age: String(age) } : {}),
       },
     });
 
@@ -795,4 +797,80 @@ test('live music poll failure moves presence from live to offline with last trac
   assert.equal(line.dataset.state, 'offline');
   assert.equal(line.holders.state.textContent, 'not listening — last: ');
   assert.equal(line.holders.track.textContent, 'Song');
+});
+
+test('server-date remaining lifetime ignores client clock skew', async () => {
+  const line = new Widget({ widget: 'presence', state: 'idle' }, ['state', 'track', 'artist']);
+  widgets = [line];
+  hub.connectedCallback();
+  hub.add(...presenceFeed);
+  const track = {
+    state: 'idle',
+    track: 'Song',
+    artist: 'Band',
+    album: null,
+    at: '2026-11-01T11:00:00.000Z',
+    url: null,
+    artwork: null,
+  };
+  // Client clock 10 minutes behind server: Expires is now + 660 s, remaining TTL is 60 s.
+  answers.push(() =>
+    Response.json(track, {
+      headers: {
+        'cache-control': 'public, max-age=60, s-maxage=60',
+        date: new Date(now + 600_000).toUTCString(),
+        expires: new Date(now + 660_000).toUTCString(),
+      },
+    }),
+  );
+  await elapse();
+  assert.equal(delay(), 60_000);
+
+  // Client clock 10 minutes ahead of server: Expires is now + 85,800 s, remaining TTL is 86,400 s.
+  answers.push(() =>
+    Response.json(track, {
+      headers: {
+        'cache-control': 'public, max-age=86400, s-maxage=86400',
+        date: new Date(now - 600_000).toUTCString(),
+        expires: new Date(now + 85_800_000).toUTCString(),
+        age: '0',
+      },
+    }),
+  );
+  await elapse();
+  assert.equal(delay(), 86_400_000);
+});
+
+test('hub scopes poll URLs with data-built across feeds when present', async () => {
+  widgets = [new Widget({ widget: 'coding', state: 'idle', zone }, ['today', 'language', 'time'])];
+  hub.dataset.built = 'm3k9x';
+  hub.connectedCallback();
+  hub.add(...nowFeed);
+  answers.push(answer(body()));
+  await elapse();
+  assert.deepEqual(requests, ['/api/activity?b=m3k9x']);
+
+  hub.disconnectedCallback();
+  requests = [];
+  timers.clear();
+  widgets = [new Widget({ widget: 'presence', state: 'idle' }, ['state', 'track', 'artist'])];
+  hub.dataset.built = 'm3k9x';
+  hub.connectedCallback();
+  hub.add(...presenceFeed);
+  answers.push(
+    answer(
+      {
+        state: 'idle',
+        track: 'Song',
+        artist: 'Band',
+        album: null,
+        at: '2026-11-01T11:00:00.000Z',
+        url: null,
+        artwork: null,
+      },
+      60,
+    ),
+  );
+  await elapse();
+  assert.deepEqual(requests, ['/api/now-playing?b=m3k9x']);
 });
