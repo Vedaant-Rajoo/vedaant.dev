@@ -26,7 +26,10 @@ export default defineConfig({
     {
       name: 'build-id',
       hooks: {
-        'astro:config:setup': ({ updateConfig }) => {
+        'astro:config:setup': ({ command, injectRoute, updateConfig }) => {
+          if (command === 'dev') {
+            injectRoute({ pattern: '/_states', entrypoint: './src/dev/states.astro' });
+          }
           updateConfig({
             vite: {
               plugins: [

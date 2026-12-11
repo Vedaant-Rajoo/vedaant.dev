@@ -1,5 +1,4 @@
 ---
-import type { GetStaticPaths } from 'astro';
 import type { ComponentProps } from 'astro/types';
 import Coding from '../components/Coding.astro';
 import Heatmap from '../components/Heatmap.astro';
@@ -16,13 +15,8 @@ import calendar from '../data/snapshots/contributions.json';
 import snapshot from '../data/snapshots/listenbrainz.json';
 import Base from '../layouts/Base.astro';
 
-// The /_states page, in `astro dev` only. Astro skips a page file whose name starts with "_", so
-// this route gives the path, and a build gets none: dist/ has no file for it, as with drafts.
-// shortcut: a top-level [param] route also catches every other one-segment path in dev (each still
-// 404s, after a router warning), and as a second importer of Presence it reorders the home page's
-// inline CSS. A dev-only injectRoute in astro.config.mjs avoids both, if either starts to matter.
-export const getStaticPaths = (() =>
-  import.meta.env.DEV ? [{ params: { fixture: '_states' } }] : []) satisfies GetStaticPaths;
+// Injected only during `astro dev` by astro.config.mjs at /_states, so unknown top-level paths
+// stay 404s in dev and production builds emit no dist/_states directory.
 
 const idle: Value = { ...snapshot, state: 'idle' };
 const none: Value = { state: 'empty', track: null, artist: null, album: null, at: null, url: null };

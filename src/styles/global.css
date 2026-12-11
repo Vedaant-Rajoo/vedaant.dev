@@ -6,7 +6,7 @@
 @source not "../data";
 @source not "../scripts";
 @source not "../**/*.test.ts";
-@source not "../pages/[fixture].astro";
+@source not "../dev";
 
 /* Utilities read the tokens by reference: a token re-declared on a subtree is honoured. */
 @theme inline {
