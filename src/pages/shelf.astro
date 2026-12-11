@@ -66,29 +66,11 @@ const lists = [
 </Base>
 
 <script>
-  import { type Shelf, shelfFromLive } from '../data/shelf-live';
-  import { shelfText } from '../data/shelf-rows';
   import type { Hub } from '../scripts/presence-hub';
+  import { shelfFeed } from '../scripts/shelf-feed';
 
-  // The rows' one feed, added to the hub once it is defined, so its code loads on /shelf alone,
-  // apart from shelf-live.ts's checks and texts, which /now's feed shares. The hub reads
-  // /api/activity at once, then when the answer goes stale, at most a day after a success. The hub
-  // writes the texts; last watched's whole day goes in its <abbr>, as at build.
   customElements.whenDefined('presence-hub').then(() => {
-    const hub = document.querySelector('presence-hub') as Hub;
-    hub.add(
-      '/api/activity',
-      ['reading', 'last-watched', 'on-repeat'],
-      shelfFromLive,
-      (value: Shelf, widget: HTMLElement) => {
-        const texts = shelfText(value, widget);
-        const abbr = widget.querySelector('abbr');
-        if (abbr && texts && 'full' in texts) {
-          abbr.title = texts.full;
-        }
-        return texts;
-      },
-    );
+    (document.querySelector('presence-hub') as Hub | null)?.add(...shelfFeed);
   });
 </script>
 

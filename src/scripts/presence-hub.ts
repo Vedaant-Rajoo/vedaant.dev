@@ -22,6 +22,18 @@ function lifetime(headers: Headers) {
   return Number.isNaN(date) ? expires - Date.now() : expires - date - age * 1000;
 }
 
+export type FeedSpec<T extends Value = Value, P extends Value | null = T> = [
+  path: string,
+  kinds: string[],
+  read: (body: unknown) => T | null,
+  text?: (
+    value: P,
+    widget: HTMLElement,
+    state?: string,
+  ) => Record<string, string | null | undefined> | undefined,
+  part?: (value: T, widget: HTMLElement) => P | undefined,
+];
+
 class Feed {
   widgets: HTMLElement[] = [];
   failures = 0;
@@ -198,11 +210,13 @@ customElements.define(
 
     // A feed a page's own script adds, as /now's and /shelf's do, so no other page loads its code.
     // The hub still makes every request.
-    add(...feed: ConstructorParameters<typeof Feed>) {
-      start(new Feed(...feed));
+    add<T extends Value, P extends Value | null = T>(...feed: FeedSpec<T, P>) {
+      start(new Feed(...(feed as ConstructorParameters<typeof Feed>)));
     }
   },
 );
 
 // The hub element as a page's script sees it.
-export type Hub = HTMLElement & { add(...feed: ConstructorParameters<typeof Feed>): void };
+export type Hub = HTMLElement & {
+  add<T extends Value, P extends Value | null = T>(...feed: FeedSpec<T, P>): void;
+};

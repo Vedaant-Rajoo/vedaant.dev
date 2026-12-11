@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { parseNowSections } from './now-sections';
 
 // /now renders now.md's body as a list of labelled paragraphs, so the file keeps that shape: plain
 // lowercase "## label" sections of paragraphs, at most 400 words.
@@ -32,4 +33,14 @@ test('now.md holds paragraphs of text: no lists, quotes, headings, code blocks, 
     .split(/\s+/)
     .filter(Boolean).length;
   assert.ok(words <= 400, `the prose is ${words} words; at most 400`);
+});
+
+test('parseNowSections strips comments and drops empty sections while keeping label HTML order', () => {
+  const sections = parseNowSections(
+    '<!-- note --><h2 id="doing">doing</h2><p>Building.</p><h2 id="empty">empty</h2><!-- hidden --><p>   </p><h2 id="reading">reading</h2><p>Notes.</p>',
+  );
+  assert.deepEqual(sections, [
+    { label: 'doing', html: '<p>Building.</p>' },
+    { label: 'reading', html: '<p>Notes.</p>' },
+  ]);
 });

@@ -1,16 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { after, afterEach, beforeEach, test } from 'node:test';
-import { runInNewContext } from 'node:vm';
-import ts from 'typescript';
 import { knownList } from '../data/coding-known';
 import { cells } from '../data/contributions';
-import * as shelfLive from '../data/shelf-live';
-import * as shelfRowsModule from '../data/shelf-rows';
 import { nowFeed } from './now-feed';
-import { nowPlayingFeed } from './now-playing-feed';
+import { initArtwork, nowPlayingFeed } from './now-playing-feed';
 import { presenceFeed } from './presence-feed';
 import type { Hub } from './presence-hub';
+import { shelfFeed } from './shelf-feed';
 
 // Just enough of a page for the hub: widgets with text holders, one visibility listener, and
 // timers the test runs by hand while it moves Date.now. The browser's HTTP cache is not modelled;
@@ -29,7 +25,13 @@ const page = {
   hidden: false,
   querySelector: (selector: string) =>
     selector === '[data-known]' ? { getAttribute: () => knownList } : null,
-  querySelectorAll: (selector: string) => (selector.startsWith('[data-widget]') ? widgets : []),
+  querySelectorAll: (selector: string) =>
+    selector.startsWith('[data-widget]')
+      ? widgets.filter(
+          (widget) =>
+            !selector.includes(':not([data-fixture])') || widget.dataset.fixture === undefined,
+        )
+      : [],
 };
 
 class Element {
@@ -174,32 +176,10 @@ const shelfRows = () => [
 ];
 const titles = () => widgets.map((widget) => widget.holders.title.textContent);
 
-// /shelf's own <script> as it ships, run as the page runs it: once the hub is defined, it adds the
-// rows' feed, whose texts also write last watched's whole day into the row's <abbr>.
-const shelfScript = ts.transpile(
-  readFileSync('src/pages/shelf.astro', 'utf8').split('<script>')[1].split('</script>')[0],
-  { module: ts.ModuleKind.CommonJS },
-);
-async function addShelfFeed() {
-  runInNewContext(shelfScript, {
-    exports: {},
-    require: (name: string) => {
-      if (name === '../data/shelf-live') {
-        return shelfLive;
-      }
-      assert.equal(name, '../data/shelf-rows');
-      return shelfRowsModule;
-    },
-    customElements: { whenDefined: async (name: string) => assert.equal(name, 'presence-hub') },
-    document: { querySelector: (selector: string) => (selector === 'presence-hub' ? hub : null) },
-  });
-  await new Promise((resolve) => real.setTimeout(resolve, 0));
-}
-
 test('/shelf: one /api/activity request for three rows, then not again for a day', async () => {
   widgets = shelfRows();
   hub.connectedCallback();
-  await addShelfFeed();
+  hub.add(...shelfFeed);
   answers.push(answer(body()));
   assert.equal(await elapse(), 0);
   assert.deepEqual(requests, ['/api/activity']);
@@ -219,7 +199,7 @@ test('/shelf: one /api/activity request for three rows, then not again for a day
 test('a partial answer updates the rows it has, keeps the others, and is asked for again soon', async () => {
   widgets = shelfRows();
   hub.connectedCallback();
-  await addShelfFeed();
+  hub.add(...shelfFeed);
   answers.push(answer(body()));
   await elapse();
   const { reading: _, ...partial } = body({ reading: ' 2', lastWatched: ' 2', listening: ' 2' });
@@ -256,7 +236,7 @@ test("/shelf: last watched's date and <abbr> take a new day, keep through a bad 
     assert.deepEqual(requests.slice(before), ['/api/activity']);
   };
   hub.connectedCallback();
-  await addShelfFeed();
+  hub.add(...shelfFeed);
   await poll(body());
   assert.deepEqual(shown(), {
     title: 'last watched · \u2068Clueless\u2069 (1995)',
@@ -292,7 +272,7 @@ test("/shelf: last watched's date and <abbr> take a new day, keep through a bad 
 test('a near-expiry answer from the edge is asked for again when it goes stale', async () => {
   widgets = shelfRows();
   hub.connectedCallback();
-  await addShelfFeed();
+  hub.add(...shelfFeed);
   answers.push(answer(body(), 86_400, 86_000));
   await elapse();
   assert.equal(delay(), 400_000);
@@ -308,7 +288,7 @@ test('a near-expiry answer from the edge is asked for again when it goes stale',
 test('failures back off, keep every text, and a hidden page waits until shown', async () => {
   widgets = shelfRows();
   hub.connectedCallback();
-  await addShelfFeed();
+  hub.add(...shelfFeed);
   answers.push(
     () => Promise.reject(new TypeError('offline')),
     () => new Response('null', { status: 200 }),
@@ -342,7 +322,7 @@ test('failures back off, keep every text, and a hidden page waits until shown', 
 test('a timer never waits past a day, even after the clock moves back', async () => {
   widgets = shelfRows();
   hub.connectedCallback();
-  await addShelfFeed();
+  hub.add(...shelfFeed);
   answers.push(answer(body()));
   await elapse();
   now -= 2 * 86_400_000;
@@ -873,4 +853,109 @@ test('hub scopes poll URLs with data-built across feeds when present', async () 
   );
   await elapse();
   assert.deepEqual(requests, ['/api/now-playing?b=m3k9x']);
+});
+
+test('data-fixture widgets are ignored and nowPlayingFeed preloads artwork safely', async () => {
+  class ArtElement extends Element {
+    hidden = false;
+    complete = false;
+    naturalWidth = 0;
+    dataset: Record<string, string> = {};
+    listeners: Record<string, (() => void)[]> = {};
+    hasAttribute(name: string) {
+      return this.attributes.has(name);
+    }
+    addEventListener(type: string, listener: () => void) {
+      const list = this.listeners[type] ?? [];
+      list.push(listener);
+      this.listeners[type] = list;
+    }
+  }
+  const broken = new ArtElement();
+  broken.complete = true;
+  broken.setAttribute('src', 'missing.jpg');
+  const validBuild = new ArtElement();
+  validBuild.complete = true;
+  validBuild.naturalWidth = 250;
+  validBuild.setAttribute('src', 'build.jpg');
+  initArtwork({
+    querySelectorAll: () => [broken, validBuild],
+  } as unknown as Document);
+  assert.equal(broken.hidden, true);
+  assert.equal(validBuild.hidden, false);
+  validBuild.listeners.error[0]();
+  assert.equal(validBuild.hidden, true);
+
+  const cell = new Widget({ widget: 'now-playing', state: 'idle' }, ['track', 'rest', 'time']);
+  const fixture = new Widget({ widget: 'now-playing', state: 'idle', fixture: '' }, ['track']);
+  const art = new ArtElement();
+  art.setAttribute('src', 'build.jpg');
+  cell.holders.artwork = art;
+  widgets = [cell, fixture];
+
+  const created: { src: string; onload?: () => void; onerror?: () => void }[] = [];
+  const realImage = globalThis.Image;
+  globalThis.Image = class {
+    src = '';
+    onload?: () => void;
+    onerror?: () => void;
+    constructor() {
+      created.push(this);
+    }
+  } as unknown as typeof Image;
+
+  try {
+    hub.connectedCallback();
+    hub.add(...nowPlayingFeed);
+    const id1 = '11111111-1111-1111-1111-111111111111';
+    const id2 = '22222222-2222-2222-2222-222222222222';
+    const id3 = '33333333-3333-3333-3333-333333333333';
+    const art1 = `https://coverartarchive.org/release/${id1}/front-250`;
+    const art2 = `https://coverartarchive.org/release/${id2}/front-250`;
+    const art3 = `https://coverartarchive.org/release/${id3}/front-250`;
+    const url1 = `https://listenbrainz.org/track/${id1}`;
+    const baseTrack = {
+      state: 'idle',
+      track: 'Song',
+      artist: 'Band',
+      album: null,
+      at: '2026-11-01T11:00:00.000Z',
+    };
+    answers.push(
+      answer({ ...baseTrack, url: url1, artwork: art1 }, 60),
+      answer({ ...baseTrack, url: url1, artwork: art2 }, 60),
+      answer({ ...baseTrack, url: null, artwork: art3 }, 60),
+      answer({ ...baseTrack, url: null, artwork: null }, 60),
+    );
+
+    await elapse();
+    assert.equal(fixture.holders.track.textContent, 'build');
+    assert.equal(cell.getAttribute('href'), url1);
+    assert.equal(art.hidden, true);
+    assert.equal(art.getAttribute('src'), 'build.jpg');
+    assert.equal(created[0].src, art1);
+
+    // A second artwork supersedes the first before onload fires; stale onload is ignored.
+    await elapse();
+    assert.equal(created[1].src, art2);
+    created[0].onload?.();
+    assert.equal(art.hidden, true);
+    assert.equal(art.getAttribute('src'), 'build.jpg');
+    created[1].onload?.();
+    assert.equal(art.hidden, false);
+    assert.equal(art.getAttribute('src'), art2);
+
+    // Failed preload clears src and leaves hidden true; null clears href and src.
+    await elapse();
+    assert.equal(cell.getAttribute('href'), null);
+    assert.equal(art.hidden, true);
+    created[2].onerror?.();
+    assert.equal(art.getAttribute('src'), null);
+
+    await elapse();
+    assert.equal(art.hidden, true);
+    assert.equal(art.getAttribute('src'), null);
+  } finally {
+    globalThis.Image = realImage;
+  }
 });

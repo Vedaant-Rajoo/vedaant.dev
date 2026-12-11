@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
-import { hardcover, readingQuery } from '../../src/data/shelf-live';
-import { load } from './reading';
+import { hardcover, load, readingQuery } from './reading';
 
 const token = 'hardcover-test-token';
 const original = { fetch: globalThis.fetch, warn: console.warn, timeout: AbortSignal.timeout };

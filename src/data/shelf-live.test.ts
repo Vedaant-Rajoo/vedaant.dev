@@ -1,17 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { toLastWatched } from '../../functions/sources/last-watched';
+import { readingQuery, toReading } from '../../functions/sources/reading';
 import { toOnRepeat } from './now-playing';
 import { lastWatched, listening, reading, shelf } from './shelf';
 import { readingCell, watchedCell } from './shelf-cells';
-import {
-  readingQuery,
-  readingText,
-  shelfFromLive,
-  toLastWatched,
-  toReading,
-  watchedText,
-  withYear,
-} from './shelf-live';
+import { readingText, shelfFromLive, watchedText, withYear } from './shelf-live';
 import { listeningText, shelfText } from './shelf-rows';
 
 // One diary entry as Letterboxd's feed writes it, trimmed to the parts the scan meets.

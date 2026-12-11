@@ -213,105 +213,18 @@ const slots = Array.from({ length: 6 }, (_, i) => ({
 </style>
 
 <script>
-  import { type Share, tag } from '../data/coding';
+  import { defineLanguageMix } from '../scripts/language-mix';
   import { nowFeed } from '../scripts/now-feed';
   import { initArtwork, nowPlayingFeed } from '../scripts/now-playing-feed';
   import type { Hub } from '../scripts/presence-hub';
 
   // /now's live feeds: /api/activity for its four daily cells and /api/now-playing for the
   // music card, added from one script so /now ships one page chunk and no script of its own.
+  defineLanguageMix();
   initArtwork();
   customElements.whenDefined('presence-hub').then(() => {
     const hub = document.querySelector('presence-hub') as Hub | null;
     hub?.add(...nowFeed);
     hub?.add(...nowPlayingFeed);
-  });
-
-  customElements.define('language-mix', class extends HTMLElement {
-    static observedAttributes = ['data-shares'];
-    tags?: Record<string, string>;
-    lastShares: string | null = null;
-
-    connectedCallback() {
-      const details = this.querySelector('details');
-      document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape') {
-          // Escape hides an open tooltip until the pointer leaves the mix (WCAG 1.4.13), and closes
-          // the open legend (returning focus to summary only when Escape came from inside it).
-          if (this.querySelector('[data-mix-segment]:hover')) {
-            this.toggleAttribute('data-quiet', true);
-          }
-          if (details?.open) {
-            const inside = details.contains(event.target as Node);
-            details.open = false;
-            if (inside) {
-              details.querySelector('summary')?.focus();
-            }
-          }
-        }
-      });
-      this.onpointerleave = () => this.toggleAttribute('data-quiet', false);
-      // A click outside the open legend closes it, as a popup's would.
-      document.addEventListener('click', (event) => {
-        if (details?.open && !details.contains(event.target as Node)) {
-          details.open = false;
-        }
-      });
-      // Tabbing past the open legend closes it so it never obscures the credit link below.
-      details?.addEventListener('focusout', (event) => {
-        if (details.open && !details.contains(event.relatedTarget as Node)) {
-          details.open = false;
-        }
-      });
-    }
-
-    attributeChangedCallback() {
-      const raw = this.getAttribute('data-shares') ?? '[]';
-      if (raw === this.lastShares) {
-        return;
-      }
-      this.lastShares = raw;
-      // The hub validates and strips the response before setting this attribute.
-      const shares: Share[] = JSON.parse(raw);
-      const glyphs: Record<string, string> =
-        this.tags ?? JSON.parse(this.getAttribute('data-tags') ?? '{}');
-      this.tags = glyphs;
-      const bar = this.querySelector('[data-mix-bar]');
-      const root = bar && typeof bar.cloneNode === 'function' ? (bar.cloneNode(true) as Element) : this;
-      const items = this.querySelectorAll('li');
-      const set = (node: Element, selector: string, text: string) => {
-        const target = node.querySelector(selector);
-        if (target) {
-          target.textContent = text;
-        }
-      };
-      const fill = (
-        element: Element | undefined,
-        name: string | undefined,
-        i: number,
-        width: number,
-      ) => {
-        if (!element) {
-          return;
-        }
-        element.toggleAttribute('data-other', name === 'other');
-        set(element, '[data-mix-name]', name ?? (i ? '' : '—'));
-        set(element, '[data-mix-percent]', width ? `${width}%` : '');
-      };
-      let x = 0;
-      // Each bar segment with its tooltip, and the legend row of the same share.
-      root.querySelectorAll('[data-mix-segment]').forEach((slot, i) => {
-        const share = shares[i];
-        const width = share?.percent ?? 0;
-        slot.setAttribute('style', `--x: ${x}; --w: ${width}`);
-        set(slot, '[data-mix-tag]', share ? tag(glyphs, share.name) : '');
-        fill(slot, share?.name, i, width);
-        fill(items[i], share?.name, i, width);
-        x += width;
-      });
-      if (bar && root !== this) {
-        bar.replaceWith(root);
-      }
-    }
   });
 </script>

@@ -1,6 +1,6 @@
 import { fromLive, type NowPlaying } from '../data/now-playing';
 import { nowPlayingText } from '../data/now-playing-text';
-import type { Hub } from './presence-hub';
+import type { FeedSpec } from './presence-hub';
 
 // Preloads artwork off-DOM while keeping the fallback glyph visible until the new cover loads.
 function showArtwork(widget: HTMLElement, { artwork = null }: NowPlaying) {
@@ -31,17 +31,18 @@ function showArtwork(widget: HTMLElement, { artwork = null }: NowPlaying) {
   next.src = artwork;
 }
 
-const attribute = (element: Element, name: string, value: string | null) =>
-  value ? element.setAttribute(name, value) : element.removeAttribute(name);
-
 function text(value: NowPlaying, widget: HTMLElement, state: string = value.state) {
   showArtwork(widget, value);
-  attribute(widget, 'href', value.url);
+  if (value.url) {
+    widget.setAttribute('href', value.url);
+  } else {
+    widget.removeAttribute('href');
+  }
   return nowPlayingText(state, value);
 }
 
 // /api/now-playing's feed for /now's artwork card.
-export const nowPlayingFeed: Parameters<Hub['add']> = [
+export const nowPlayingFeed: FeedSpec<NowPlaying> = [
   '/api/now-playing',
   ['now-playing'],
   fromLive,

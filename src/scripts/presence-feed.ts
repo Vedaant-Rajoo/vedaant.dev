@@ -1,6 +1,6 @@
 import { fromLive, type NowPlaying } from '../data/now-playing';
 import { presenceState, presenceText } from '../data/presence-text';
-import type { Hub } from './presence-hub';
+import type { FeedSpec } from './presence-hub';
 
 function text(value: NowPlaying, widget: HTMLElement, state: string = value.state) {
   const shown = presenceState(state, value);
@@ -9,7 +9,7 @@ function text(value: NowPlaying, widget: HTMLElement, state: string = value.stat
 }
 
 // /api/now-playing's feed for the hero presence line, without now-playing artwork logic.
-export const presenceFeed: Parameters<Hub['add']> = [
+export const presenceFeed: FeedSpec<NowPlaying> = [
   '/api/now-playing',
   ['presence'],
   fromLive,

@@ -46,15 +46,9 @@ const [ask, link, fix] = notFound.report;
     >{fix}<span class="noscript:hidden"> {notFound.note}</span>
   </p>
   <script>
-    import { subject } from '../data/not-found';
+    import { initNotFound } from '../scripts/not-found';
 
-    // The requested path, which only the browser knows: it fills the reserved line and goes into
-    // the report link's subject. pathname leaves out the query and the fragment, and it is
-    // percent-encoded ASCII; textContent inserts it as text.
-    const path = location.pathname;
-    (document.getElementById('path') as HTMLElement).textContent = path;
-    const report = document.getElementById('report') as HTMLAnchorElement;
-    report.href += `?subject=${encodeURIComponent(subject(path))}`;
+    initNotFound();
   </script>
 </Base>
 

@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { runInNewContext } from 'node:vm';
-import ts from 'typescript';
 import { tag, tags } from '../data/coding';
+import { defineLanguageMix } from '../scripts/language-mix';
 
 // Only the DOM operations used by language-mix; execute its real script without shipping a test hook.
 class Element {
@@ -60,23 +59,17 @@ type Mix = Element & {
   onpointerleave(): void;
 };
 
-// The language-mix class from the component's real script, with `document` for its listeners.
-function defineMix(document = {}) {
-  const source = readFileSync('src/components/Coding.astro', 'utf8');
-  const script = source.split('<script>')[1].split('</script>')[0];
+// The real custom element factory from language-mix.ts, with mocked Element, registry, and doc.
+function defineMix(doc: Record<string, unknown> = {}) {
   let Mix!: new () => Mix;
-  runInNewContext(
-    ts.transpile(script.slice(script.indexOf("customElements.define('language-mix'"))),
+  defineLanguageMix(
     {
-      tag,
-      document,
-      HTMLElement: Element,
-      customElements: {
-        define: (_: string, element: typeof Mix) => {
-          Mix = element;
-        },
+      define: (_: string, element: new () => HTMLElement) => {
+        Mix = element as unknown as new () => Mix;
       },
     },
+    Element as unknown as typeof HTMLElement,
+    doc as unknown as Document,
   );
   return Mix;
 }

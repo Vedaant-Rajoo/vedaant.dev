@@ -5,7 +5,7 @@ import Arrow from '../../components/Arrow.astro';
 import Chip from '../../components/Chip.astro';
 import Prose from '../../components/Prose.astro';
 import { day } from '../../data/format';
-import { hasCaseStudy } from '../../data/projects';
+import { confidentialNote, externalLinks, hasCaseStudy } from '../../data/projects';
 import Base from '../../layouts/Base.astro';
 
 // One page per row that links a case study: rowHref reads the same predicate, so a draft gets a
@@ -28,12 +28,8 @@ if (/<h1[\s/>]/i.test((project.rendered?.html ?? '').replace(/<!--[\s\S]*?-->/g,
 }
 const { Content } = await render(project);
 // Confidential work keeps its case study, but its links give way to the note.
-const links = data.confidential
-  ? []
-  : [
-      data.repo ? { label: 'repo', href: data.repo } : undefined,
-      data.prs ? { label: 'my PRs', href: data.prs } : undefined,
-    ].filter((link) => link !== undefined);
+const links = externalLinks(project);
+const note = confidentialNote(project);
 // In the wrapping meta line the 44px boxes keep their height, so wrapped rows stay 8px apart. A
 // back link, alone on its line, is held to the text's height as SectionLabel's is; its box then
 // reaches 14px past the text, which the gaps around it leave free.
@@ -41,7 +37,7 @@ const back = 'target link -my-3.5';
 ---
 
 <Base title={data.title} description={data.summary} class="max-w-col" crumb>
-  <header class="flex flex-col gap-3.5">
+  <header class="flex flex-col gap-3.5 wrap-anywhere">
     <p class="meta text-xs text-fg-3">
       <a href="/projects" class={back}>
         <span><Arrow>←</Arrow>projects</span>
@@ -66,10 +62,10 @@ const back = 'target link -my-3.5';
         ))
       }
       {
-        data.confidential && (
+        note && (
           <>
             <span>·</span>
-            <span>no repo · confidential</span>
+            <span>{note}</span>
           </>
         )
       }

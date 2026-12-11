@@ -3,8 +3,9 @@ import { afterEach, beforeEach, test } from 'node:test';
 import { currentUser, lastMonth, lastWeek } from '../../src/data/coding';
 import { graphql } from '../../src/data/contributions';
 import { topReleaseGroups } from '../../src/data/now-playing';
-import { hardcover, letterboxd } from '../../src/data/shelf-live';
 import site from '../../src/data/site.json';
+import { letterboxd } from '../sources/last-watched';
+import { hardcover } from '../sources/reading';
 import { handle } from './activity';
 
 const env = {
