@@ -89,7 +89,11 @@ function text(value: NowPart, widget: HTMLElement) {
       : watchedCell(value as LastWatched | null);
   const abbr = widget.querySelector('abbr');
   if (abbr) {
-    abbr.title = texts.full;
+    if (texts.full) {
+      abbr.title = texts.full;
+    } else {
+      abbr.removeAttribute('title');
+    }
   }
   return texts;
 }

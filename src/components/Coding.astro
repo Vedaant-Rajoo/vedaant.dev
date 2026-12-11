@@ -76,7 +76,7 @@ const slots = Array.from({ length: 6 }, (_, i) => ({
     {/* The legend opens below its summary, over the credit, so the cell keeps its height. The
         summary's 44px target is its padding, so when large text wraps its label, the legend's top
         and the credit's target still overlap that padding, not the label. */}
-    <div class="mt-auto flex flex-wrap items-center justify-between gap-x-1 gap-y-3.5 pt-2">
+    <div class="mt-auto flex flex-wrap items-center justify-between gap-x-1 gap-y-7 pt-2">
       <details class="relative -my-3.5">
         <summary class="meta target link cursor-pointer list-none py-3.5 text-xs text-fg-2">
           <span>language mix · last 30 days<span data-marker></span></span>
@@ -162,11 +162,22 @@ const slots = Array.from({ length: 6 }, (_, i) => ({
   }
 
   @media (hover: hover) and (pointer: fine) {
+    [data-mix-tip],
+    [data-mix-segment]::after {
+      opacity: 0;
+      transition:
+        opacity var(--d-1) var(--ez-out),
+        visibility var(--d-1) step-end;
+    }
     /* Escape hides an open tooltip until the pointer leaves the whole mix, not just the bar (WCAG 1.4.13);
        gate behind :defined so JS-off users never trigger an undismissable hover overlay. */
     language-mix:defined:not([data-quiet]) [data-mix-segment]:hover [data-mix-tip],
     language-mix:defined:not([data-quiet]) [data-mix-segment]:hover::after {
+      opacity: 1;
       visibility: visible;
+      transition:
+        opacity var(--d-1) var(--ez-out),
+        visibility var(--d-1) step-start;
     }
   }
 

@@ -30,9 +30,10 @@ function stored(): Theme {
 }
 
 // The time on screen leads the name, then the theme now and next.
+const zone = time?.dataset.zoneLabel;
 function label(theme: Theme) {
-  const text = `${time?.textContent ?? ''}, switch theme: now ${theme}, next ${next(theme)}`;
-  button?.setAttribute('aria-label', text);
+  const clock = `${time?.textContent ?? ''}${zone ? ` ${zone}` : ''}`;
+  button?.setAttribute('aria-label', `${clock}, switch theme: now ${theme}, next ${next(theme)}`);
 }
 
 function show(theme: Theme) {

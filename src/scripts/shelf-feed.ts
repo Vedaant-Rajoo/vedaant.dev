@@ -6,7 +6,11 @@ function text(value: Shelf, widget: HTMLElement) {
   const texts = shelfText(value, widget);
   const abbr = widget.querySelector('abbr');
   if (abbr && texts && 'full' in texts) {
-    abbr.title = texts.full;
+    if (texts.full) {
+      abbr.title = texts.full;
+    } else {
+      abbr.removeAttribute('title');
+    }
   }
   return texts;
 }

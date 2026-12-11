@@ -63,3 +63,11 @@ export const built = Object.fromEntries(
     .formatToParts()
     .map(({ type, value }) => [type, value]),
 );
+
+export const zoneLabel =
+  new Intl.DateTimeFormat('en-IN', {
+    timeZone: site.timeZone,
+    timeZoneName: 'short',
+  })
+    .formatToParts()
+    .find(({ type }) => type === 'timeZoneName')?.value ?? '';

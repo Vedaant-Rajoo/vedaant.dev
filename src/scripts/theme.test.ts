@@ -49,6 +49,7 @@ function setupHarness(
     stored?: string | null;
     throwStorage?: boolean;
     withViewTransition?: boolean;
+    zoneLabel?: string;
   } = {},
 ) {
   let darkPref = options.osDark ?? false;
@@ -80,7 +81,10 @@ function setupHarness(
     },
   };
   const timeEl = {
-    dataset: { zone: 'Asia/Kolkata' },
+    dataset: {
+      zone: 'Asia/Kolkata',
+      ...(options.zoneLabel ? { zoneLabel: options.zoneLabel } : {}),
+    },
     textContent: '00:00',
     dateTime: '',
   };
@@ -214,7 +218,7 @@ function setupHarness(
 }
 
 test('cycles system -> light -> dark -> system, updates metadata/live status, and ticks clock cleanly', async () => {
-  const h = setupHarness();
+  const h = setupHarness({ zoneLabel: 'IST' });
   await import(`./theme.ts?${++copyId}`);
 
   // Initial load formats Asia/Kolkata (UTC+05:30 => 15:45), schedules next minute, does not announce.
@@ -223,7 +227,7 @@ test('cycles system -> light -> dark -> system, updates metadata/live status, an
   assert.equal(h.root.dataset.themePref, 'system');
   assert.equal(h.root.dataset.theme, undefined);
   assert.equal(h.status.textContent, 'stale');
-  assert.equal(h.attrs.get('aria-label'), '15:45, switch theme: now system, next light');
+  assert.equal(h.attrs.get('aria-label'), '15:45 IST, switch theme: now system, next light');
   assert.equal([...h.timers.values()][0]?.ms, 40_000);
 
   await h.click(1);
@@ -298,6 +302,7 @@ test('tolerates throwing localStorage and settles active View Transitions withou
   const h = setupHarness({ throwStorage: true, withViewTransition: true, stored: 'light' });
   await import(`./theme.ts?${++copyId}`);
   assert.equal(h.root.dataset.themePref, 'system');
+  assert.equal(h.attrs.get('aria-label'), '15:45, switch theme: now system, next light');
 
   await h.click(1); // system -> light
   await h.click(1); // light -> dark (starts ViewTransition #1)

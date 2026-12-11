@@ -164,7 +164,29 @@ afterEach(() => {
 
 // A widget with an <abbr> around its date, as ShelfRow.astro and ShelfCell.astro build them.
 class Cell extends Widget {
-  abbr = { title: 'build' };
+  #title: string | null = 'build';
+  abbr = (() => {
+    const get = () => this.#title;
+    const set = (v: string | null) => {
+      this.#title = v;
+    };
+    return {
+      get title() {
+        return get() ?? '';
+      },
+      set title(value: string) {
+        set(value);
+      },
+      getAttribute(name: string) {
+        return name === 'title' ? get() : null;
+      },
+      removeAttribute(name: string) {
+        if (name === 'title') {
+          set(null);
+        }
+      },
+    };
+  })();
   querySelector(selector: string) {
     return selector === 'abbr' ? (this.abbr as unknown as Element) : super.querySelector(selector);
   }
@@ -226,7 +248,7 @@ test("/shelf: last watched's date and <abbr> take a new day, keep through a bad 
     title: watched.holders.title.textContent,
     meta: watched.holders.meta.textContent,
     datetime: watched.holders.meta.getAttribute('datetime'),
-    full: watched.abbr.title,
+    full: watched.abbr.getAttribute('title'),
   });
   // Each poll is one /api/activity request, for the three rows.
   const poll = async (value: unknown) => {
@@ -265,7 +287,7 @@ test("/shelf: last watched's date and <abbr> take a new day, keep through a bad 
   assert.deepEqual(shown(), heat);
   // Null is nothing current: the date, its datetime and the whole day all go.
   await poll({ lastWatched: null });
-  assert.deepEqual(shown(), { title: 'last watched · —', meta: '', datetime: null, full: '' });
+  assert.deepEqual(shown(), { title: 'last watched · —', meta: '', datetime: null, full: null });
   assert.equal(titles()[0], 'reading · Dune 3');
 });
 
@@ -581,7 +603,7 @@ test('/now: a partial answer updates what it has, and a null row reads "—"', a
   assert.deepEqual({ heat: texts(heat), squares: squares(heat) }, before);
   assert.deepEqual(texts(reading), { tile: '', name: '—', sub: '', lead: '', meta: '' });
   assert.equal(reading.holders.meta.getAttribute('datetime'), null);
-  assert.equal(reading.abbr.title, '');
+  assert.equal(reading.abbr.getAttribute('title'), null);
   assert.deepEqual(texts(watched), {
     tile: 'he',
     name: '\u2068Heat\u2069 (1995)',

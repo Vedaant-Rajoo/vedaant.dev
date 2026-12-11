@@ -1,5 +1,5 @@
 ---
-import { built as parts, site } from '../data/site';
+import { built as parts, site, zoneLabel } from '../data/site';
 
 // HH:MM in the owner's zone at build time; with JS off a page shows when it was built.
 // theme.ts repeats this format each minute in the browser, from data-zone: change both together.
@@ -13,10 +13,10 @@ const datetime = `${parts.year}-${parts.month}-${parts.day}T${time}${offset}`;
 <button
   id="theme-toggle"
   type="button"
-  aria-label="switch theme"
+  aria-label={`switch theme (${time}${zoneLabel ? ` ${zoneLabel}` : ''})`}
   class="flex min-h-11 cursor-pointer items-center gap-2 px-1.5 font-mono transition-[color] hover:text-fg-2"
 >
-  <time datetime={datetime} data-zone={site.timeZone}>{time}</time>
+  <time datetime={datetime} data-zone={site.timeZone} data-zone-label={zoneLabel || undefined}>{time}</time>
 </button>
 
 <style>
