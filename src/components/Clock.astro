@@ -14,7 +14,7 @@ const datetime = `${parts.year}-${parts.month}-${parts.day}T${time}${offset}`;
   id="theme-toggle"
   type="button"
   aria-label="switch theme"
-  class="flex min-h-11 cursor-pointer items-center gap-2 px-1.5 font-mono transition-colors hover:text-fg-2"
+  class="flex min-h-11 cursor-pointer items-center gap-2 px-1.5 font-mono transition-[color] hover:text-fg-2"
 >
   <time datetime={datetime} data-zone={site.timeZone}>{time}</time>
 </button>
@@ -24,6 +24,13 @@ const datetime = `${parts.year}-${parts.month}-${parts.day}T${time}${offset}`;
      form of ☀, which some systems draw as an emoji. Empty alt text keeps AT reading only the label. */
   button::after {
     content: "◐" / "";
+    display: inline-block;
+    inline-size: 1.25em;
+    text-align: center;
+    transition: transform var(--d-2) var(--ez-out);
+  }
+  button:active::after {
+    transform: scale(var(--press-scale));
   }
   :global([data-theme-pref="light"]) button::after {
     content: "☀\FE0E" / "";

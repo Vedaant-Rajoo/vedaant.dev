@@ -20,7 +20,7 @@ const path = Astro.url.pathname;
               href={href}
               aria-current={exact ? 'page' : undefined}
               class:list={[
-                'flex min-h-11 min-w-11 items-center justify-center px-1.5 transition-colors',
+                'flex min-h-11 min-w-11 items-center justify-center px-1.5 transition-[color]',
                 active ? 'text-fg underline decoration-fg underline-offset-4' : 'text-fg-2 hover:text-fg',
               ]}
             >

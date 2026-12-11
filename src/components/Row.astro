@@ -59,7 +59,7 @@ const Text = split ? 'a' : 'span';
   class:list={[
     '-mx-2 flex flex-wrap items-center gap-3 rounded-sm px-2 py-1.5',
     (end || struck) && 'text-fg-2',
-    (href || toggle) && 'transition-colors duration-(--d-2) hover:bg-surface',
+    (href || toggle) && 'transition-[background-color] duration-(--d-2) hover:bg-surface',
     toggle && 'cursor-pointer',
     split && 'relative',
   ]}

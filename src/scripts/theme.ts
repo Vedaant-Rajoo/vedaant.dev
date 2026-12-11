@@ -50,13 +50,23 @@ function show(theme: Theme) {
 
 if (button && time) {
   let theme = stored();
+  let active: ViewTransition | undefined;
   show(theme);
-  button.addEventListener('click', () => {
+  button.addEventListener('click', (event) => {
     const wasDark = paintsDark(theme);
     theme = next(theme);
-    // The new theme is revealed in a circle from the clock (global.css). It swaps at once when
-    // it paints like the old one, when the browser lacks the API, or under reduced motion.
-    if (wasDark === paintsDark(theme) || !document.startViewTransition || reducedMotion.matches) {
+    // The new theme is revealed in a circle from the clock (global.css). It swaps at once on
+    // keyboard clicks, when polarity stays the same, under reduced motion, without View
+    // Transitions, or while an earlier reveal is still running.
+    if (
+      event.detail === 0 ||
+      wasDark === paintsDark(theme) ||
+      !document.startViewTransition ||
+      reducedMotion.matches ||
+      active
+    ) {
+      active?.skipTransition();
+      active = undefined;
       show(theme);
     } else {
       const box = button.getBoundingClientRect();
@@ -69,9 +79,17 @@ if (button && time) {
       root.style.setProperty('--vt-x', `${(x / innerWidth) * 100}%`);
       root.style.setProperty('--vt-y', `${(y / innerHeight) * 100}%`);
       root.style.setProperty('--vt-r', `${(r / d) * 100}%`);
-      // show(theme) runs once the old page is captured and applies the latest choice. A second
-      // click before then cancels this reveal and rejects ready; the theme still ends right.
-      document.startViewTransition(() => show(theme)).ready.catch(() => {});
+      // show(theme) runs once the old page is captured and applies the latest choice. Clearing
+      // on both settle branches avoids leaving `active` stuck after skipTransition().
+      const vt = document.startViewTransition(() => show(theme));
+      active = vt;
+      const clear = () => {
+        if (active === vt) {
+          active = undefined;
+        }
+      };
+      vt.ready.catch(() => {});
+      vt.finished.then(clear, clear);
     }
     try {
       localStorage.setItem('theme', theme);

@@ -229,7 +229,7 @@
 /* The underline is --c-fg-3, ≥3:1 on --c-bg: for a link in the text's own colour it is the cue
    that is not colour alone (scripts/contrast.ts measures it). */
 @utility link {
-  @apply underline decoration-fg-3 transition-colors hover:decoration-fg;
+  @apply underline decoration-fg-3 transition-[text-decoration-color] hover:decoration-fg;
 }
 @utility target {
   @apply inline-flex min-h-11 min-w-11 items-center;

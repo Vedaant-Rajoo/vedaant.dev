@@ -80,8 +80,10 @@ const hasCode = html.includes('<pre');
       text-decoration-color: var(--c-fg-3);
       transition: text-decoration-color var(--d-1) var(--ez-out);
     }
-    .prose a:hover {
-      text-decoration-color: var(--c-fg);
+    @media (hover: hover) and (pointer: fine) {
+      .prose a:hover {
+        text-decoration-color: var(--c-fg);
+      }
     }
     .prose a:is([href^="https://"], [href^="http://"], [href^="//"])::after {
       content: "↗" / "";
@@ -153,13 +155,20 @@ const hasCode = html.includes('<pre');
       cursor: pointer;
     }
     .prose .code > button span {
+      display: inline-block;
       font-family: var(--ff-sans);
       font-size: var(--fs-base);
       line-height: 1;
+      transition: transform var(--d-2) var(--ez-out);
     }
-    .prose .code > button:hover {
-      border-color: var(--c-line-2);
-      color: var(--c-fg);
+    .prose .code > button:active span {
+      transform: scale(var(--press-scale));
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .prose .code > button:hover {
+        border-color: var(--c-line-2);
+        color: var(--c-fg);
+      }
     }
     .prose .code > button::after {
       content: "";
