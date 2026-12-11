@@ -21,20 +21,8 @@ const credited = (release: Release, artist: string) =>
 const cache = new Map<string, string | null>();
 let due = 0;
 
-export const artworkKey = ({ artist, track, album }: NowPlaying) =>
-  JSON.stringify([artist, track, album]);
-
-// Reserves the next 1.1 s MusicBrainz slot per request without sharing Promises or I/O across
-// requests in Cloudflare's workerd runtime.
-async function reserve(signal: AbortSignal): Promise<void> {
-  signal.throwIfAborted();
-  const now = Date.now();
-  const wait = Math.max(0, due - now);
-  due = Math.max(due, now) + 1100;
-  if (wait === 0) {
-    return;
-  }
-  await new Promise<void>((resolve, reject) => {
+const defaultSleep = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
     const onAbort = () => {
       clearTimeout(timer);
       reject(signal.reason);
@@ -42,9 +30,38 @@ async function reserve(signal: AbortSignal): Promise<void> {
     const timer = setTimeout(() => {
       signal.removeEventListener('abort', onAbort);
       resolve();
-    }, wait);
+    }, ms);
     signal.addEventListener('abort', onAbort, { once: true });
   });
+
+let clock = { now: () => Date.now(), sleep: defaultSleep };
+
+// Test hook: overrides the clock and sleeper used for MusicBrainz 1.1 s rate-limit spacing.
+export function setArtworkClock(next?: {
+  now?: () => number;
+  sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+  reset?: boolean;
+}) {
+  clock = { now: next?.now ?? (() => Date.now()), sleep: next?.sleep ?? defaultSleep };
+  if (next?.reset) {
+    cache.clear();
+    due = 0;
+  }
+}
+
+export const artworkKey = ({ artist, track, album }: NowPlaying) =>
+  JSON.stringify([artist, track, album]);
+
+// Reserves the next 1.1 s MusicBrainz slot per request without sharing Promises or I/O across
+// requests in Cloudflare's workerd runtime.
+async function reserve(signal: AbortSignal): Promise<void> {
+  signal.throwIfAborted();
+  const now = clock.now();
+  const wait = Math.max(0, due - now);
+  due = Math.max(due, now) + 1100;
+  if (wait > 0) {
+    await clock.sleep(wait, signal);
+  }
 }
 
 export async function getArtwork(value: NowPlaying): Promise<string | null> {

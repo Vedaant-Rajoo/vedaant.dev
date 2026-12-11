@@ -3,7 +3,7 @@
 # Run it after `bun install --frozen-lockfile`, not while a preview serves dist/ and not beside
 # scripts/audit.sh: two `bunx wrangler` launches at once break bunx's cache. Lighthouse, LCP, CLS
 # and axe run apart, in scripts/audit.sh.
-# shortcut: the offline build uses macOS sandbox-exec; a Linux runner needs `unshare -n` instead.
+# shortcut: offline build uses macOS sandbox-exec or Linux unshare -rn.
 set -eu
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
@@ -24,11 +24,16 @@ step '2/10 bun test'
 run bun test
 
 step '3/10 bun run build with every remote host unreachable and no WakaTime or GitHub key'
-command -v sandbox-exec > /dev/null || fail 'the offline build needs sandbox-exec (macOS)'
 # astro build opens a socket on this machine, so only localhost stays reachable. The blank keys
 # override a local .env, so the gate builds the unset path, as CI does, and never reads a key.
-run env WAKATIME_API_KEY= CONTRIBUTIONS_TOKEN= sandbox-exec -p '(version 1)(allow default)(deny network-outbound (remote ip))
-  (allow network-outbound (remote ip "localhost:*"))' bun run build
+if command -v sandbox-exec > /dev/null; then
+  run env WAKATIME_API_KEY= CONTRIBUTIONS_TOKEN= sandbox-exec -p '(version 1)(allow default)(deny network-outbound (remote ip))
+    (allow network-outbound (remote ip "localhost:*"))' bun run build
+elif command -v unshare > /dev/null; then
+  run env WAKATIME_API_KEY= CONTRIBUTIONS_TOKEN= unshare -rn sh -c 'ip link set lo up 2>/dev/null || true; exec bun run build'
+else
+  fail 'the offline build needs sandbox-exec (macOS) or unshare (Linux)'
+fi
 [ "$(grep -c 'listenbrainz: no value from ListenBrainz (' "$tmp/log")" -eq 1 ] &&
   [ "$(grep -c 'listenbrainz:' "$tmp/log")" -eq 1 ] ||
   fail 'the build did not fall back to the committed ListenBrainz snapshot exactly once'
@@ -48,11 +53,12 @@ run gitleaks git --redact --no-banner -c scripts/gitleaks.toml .
 run gitleaks dir --redact --no-banner -c scripts/gitleaks.toml dist
 # Astro inlines import.meta.env into the build, so src/ may read only its own public names that way;
 # a Function reads its environment from context.env alone.
+rc=0
 grep -rnoE --include='*.astro' --include='*.[jt]s' --include='*.[cm][jt]s' --include='*.[jt]sx' \
   "import[[:space:]]*\.[[:space:]]*meta[.A-Za-z0-9_\$]*|\b(process|Bun|Deno)\b|globalThis[[:space:]]*\[|[\"']bun[\"']" \
   src functions |
-  grep -vE '^src/.*:import\.meta\.env\.(ASSETS_PREFIX|BASE_URL|DEV|MODE|PROD|SITE|SSR)$' &&
-  fail 'read secrets through astro:env/server or context.env, not at the lines above'
+  grep -vE '^src/.*:import\.meta\.env\.(ASSETS_PREFIX|BASE_URL|DEV|MODE|PROD|SITE|SSR)$' || rc=$?
+[ "$rc" -eq 1 ] || fail 'read secrets through astro:env/server or context.env, not at the lines above'
 
 step '5/10 the Functions: built, no secret in the bundle, routed only at their two /api/ paths'
 run env WRANGLER_SEND_METRICS=false WRANGLER_WRITE_LOGS=false bunx wrangler@4.150.0 pages \
@@ -60,10 +66,10 @@ run env WRANGLER_SEND_METRICS=false WRANGLER_WRITE_LOGS=false bunx wrangler@4.15
 run gitleaks dir --redact --no-banner -c scripts/gitleaks.toml "$tmp/functions"
 # A request that runs no Function is free, so the generated routes must name the Functions alone,
 # and no _routes.json of the site's own may replace them.
-routes=$(bun -e 'const r = await Bun.stdin.json(); console.log(JSON.stringify([r.include, r.exclude]))' \
+routes=$(bun -e 'const r = await Bun.stdin.json(); console.log(JSON.stringify([r.include.toSorted(), r.exclude.toSorted()]))' \
   < "$tmp/routes.json") || fail 'the generated routes are missing or not JSON'
 # Wrangler's order, not the hub's.
-[ "$routes" = '[["/api/now-playing","/api/activity"],[]]' ] ||
+[ "$routes" = '[["/api/activity","/api/now-playing"],[]]' ] ||
   fail "the Functions are routed at $routes (include, exclude), not only at their two paths"
 [ ! -e dist/_routes.json ] || fail 'dist/_routes.json would replace the generated routes'
 
@@ -86,8 +92,10 @@ run bun scripts/contrast.ts
 
 step '10/10 colours only in tokens.css'
 # Content quotes colours on purpose, and the theme-color metas in Base.astro repeat the --c-bg hex.
-grep -rnIiE "$hex" src | grep -v -e '^src/content/' -e '^src/styles/tokens\.css:' |
+rc=0
+grep -rnIiE "$hex|\b(rgb|hsl|oklch)\(" src | grep -v -e '^src/content/' -e '^src/styles/tokens\.css:' |
   sed -E 's%^(src/layouts/Base\.astro:[0-9]+:[[:space:]]*<meta name="theme-color" content=")#[0-9a-fA-F]{3,8}"%\1"%' |
-  grep -iE "$hex" && fail 'a colour outside tokens.css, at the lines above'
+  grep -iE "$hex|\b(rgb|hsl|oklch)\(" || rc=$?
+[ "$rc" -eq 1 ] || fail 'a colour outside tokens.css, at the lines above'
 
 printf '\ngate: pass\n'

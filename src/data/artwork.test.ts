@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { artworkKey, getArtwork } from './artwork';
+import { artworkKey, getArtwork, setArtworkClock } from './artwork';
 import type { NowPlaying } from './now-playing';
 
 test('artwork validates matches, prefers the album, caches requests and fails closed', {
@@ -22,6 +22,17 @@ test('artwork validates matches, prefers the album, caches requests and fails cl
   };
   const credited = [{ name: 'Band' }];
   let calls = 0;
+  let virtualNow = 10_000;
+  setArtworkClock({
+    now: () => virtualNow,
+    sleep: async (ms, signal) => {
+      signal.throwIfAborted();
+      virtualNow += ms;
+      // Let in-flight mock microtasks settle just as a real timer turn does before waking up.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    },
+    reset: true,
+  });
   const searches: number[] = [];
   const covers: string[] = [];
   let fail = false;
@@ -30,7 +41,7 @@ test('artwork validates matches, prefers the album, caches requests and fails cl
     const url = new URL(String(input));
     assert.ok(init?.signal);
     if (url.hostname === 'musicbrainz.org') {
-      searches.push(Date.now());
+      searches.push(virtualNow);
       if (fail) {
         throw new TypeError('offline');
       }
@@ -178,5 +189,6 @@ test('artwork validates matches, prefers the album, caches requests and fails cl
     assert.equal(escapedQuery, 'release:"Song \\" OR *" AND artist:"Band\\\\name"');
   } finally {
     globalThis.fetch = original;
+    setArtworkClock({ reset: true });
   }
 });
