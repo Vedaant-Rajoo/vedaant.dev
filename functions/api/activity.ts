@@ -28,8 +28,9 @@ export const onRequestGet = (context: Context<Env>) => handle(context, caches.de
 // shape its source module gives: coding and contributions as their build-time snapshots, and each
 // row in shelf.json's shape, or null when nothing is current. A source that fails is left out, so
 // its widget keeps its text while the others update; with every source failing the answer is null.
-// The seven upstream requests run at once, within their sources' 2.5 and 3 s. Only the request's
-// origin is read, so nothing of the visitor reaches a source.
+// At most six upstream requests run concurrently (two WakaTime endpoints plus the other four
+// sources, matching Workers' 6-connection limit), within their sources' 2.5 and 3 s. Only the
+// request's origin is read, so nothing of the visitor reaches a source.
 export const handle = (context: Context<Env>, cache: Cache) =>
   answer(
     context,

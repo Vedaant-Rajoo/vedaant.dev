@@ -57,7 +57,7 @@ const stats = () =>
 // Each test answers WakaTime's three endpoints and records the requests.
 function wakatime(answers: {
   week?: () => Response | Promise<Response>;
-  user?: () => Response;
+  user?: () => Response | Promise<Response>;
   stats?: () => Response | Promise<Response>;
 }) {
   globalThis.fetch = async (input, init) => {
@@ -265,4 +265,68 @@ test('fetchCoding uses a 5,000 ms budget and returns safe reasons without loggin
   assert.equal(await fetchCoding(key, 5_000), 'TypeError');
   assert.equal(await fetchCoding(undefined, 5_000), 'no WAKATIME_API_KEY');
   assert.deepEqual(warnings, []);
+});
+
+test('at most two WakaTime requests are in flight at once, and a non-200 cancels sibling bodies', async () => {
+  let releaseWeek = () => {};
+  let releaseUser = () => {};
+  const heldWeek = new Promise<void>((resolve) => {
+    releaseWeek = resolve;
+  });
+  const heldUser = new Promise<void>((resolve) => {
+    releaseUser = resolve;
+  });
+  wakatime({
+    week: () => heldWeek.then(() => week()),
+    user: () => heldUser.then(() => user()),
+  });
+  const pending = load(key);
+  for (let turn = 0; turn < 20 && requests.length < 2; turn++) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  assert.deepEqual(
+    requests.map(({ url }) => url),
+    [summaries, currentUser],
+  );
+  releaseUser();
+  for (let turn = 0; turn < 20 && requests.length < 3; turn++) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  assert.deepEqual(
+    requests.map(({ url }) => url),
+    [summaries, currentUser, lastMonth],
+  );
+  releaseWeek();
+  assert.equal((await pending)?.language, 'TypeScript');
+
+  requests = [];
+  let userCancelled = false;
+  let releaseLateUser = () => {};
+  const lateUser = new Promise<void>((resolve) => {
+    releaseLateUser = resolve;
+  });
+  wakatime({
+    week: () => new Response('down', { status: 503 }),
+    user: () =>
+      lateUser.then(
+        () =>
+          new Response(
+            new ReadableStream({
+              cancel() {
+                userCancelled = true;
+              },
+            }),
+            { status: 200 },
+          ),
+      ),
+  });
+  const failed = load(key);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  releaseLateUser();
+  assert.equal(await failed, null);
+  assert.equal(userCancelled, true);
+  assert.deepEqual(
+    requests.map(({ url }) => url),
+    [summaries, currentUser],
+  );
 });

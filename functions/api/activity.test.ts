@@ -208,30 +208,46 @@ test('every source answering: one body, kept a day by the edge and the browser',
   assert.deepEqual([...store.keys()], [`${origin}/api/activity`]);
 });
 
-test('seven upstream requests, all at once, carrying nothing of the visitor', async () => {
+test('at most six upstream requests run at once, carrying nothing of the visitor', async () => {
   const budgets: number[] = [];
   AbortSignal.timeout = (ms: number) => {
     budgets.push(ms);
     return original.timeout.call(AbortSignal, ms);
   };
-  let release = () => {};
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
+  const resolvers = new Map<string, () => void>();
   const slow = Object.fromEntries(
     Object.entries(upstream).map(([url, answer]) => [
       url,
-      (init?: RequestInit) => held.then(() => answer(init)),
+      (init?: RequestInit) =>
+        new Promise<void>((resolve) => {
+          resolvers.set(url, resolve);
+        }).then(() => answer(init)),
     ]),
   );
   sources(slow);
   const pending = get();
+  for (let turn = 0; turn < 50 && requests.length < 6; turn++) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  // Two WakaTime endpoints plus the other four sources stay within Workers' 6-connection cap, so
+  // on-repeat starts immediately while WakaTime's third endpoint waits for a slot.
+  assert.equal(requests.length, 6);
+  assert.ok(requests.some(({ url }) => url === topReleaseGroups));
+  assert.equal(
+    requests.some(({ url }) => url === lastMonth),
+    false,
+  );
+
+  resolvers.get(currentUser)?.();
   for (let turn = 0; turn < 50 && requests.length < 7; turn++) {
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
-  // Every request starts before any answers: the slowest source, not their sum, bounds the wait.
   assert.equal(requests.length, 7);
-  release();
+  assert.equal(requests[6].url, lastMonth);
+
+  for (const resolve of resolvers.values()) {
+    resolve();
+  }
   assert.deepEqual(await (await pending).json(), full);
   // WakaTime's one 2.5 s for its three, GitHub's, Hardcover's and Letterboxd's 3 s, ListenBrainz's 2.5 s.
   assert.deepEqual(budgets.sort(), [2_500, 2_500, 3_000, 3_000, 3_000]);

@@ -70,14 +70,14 @@ test('artwork validates matches, prefers the album, caches requests and fails cl
     assert.equal(await getArtwork({ ...value, track: null }), null);
     assert.equal(await getArtwork({ ...value, artist: '---' }), null);
     assert.equal(calls, 0);
-    const first = getArtwork(value);
-    assert.equal(first, getArtwork({ ...value }));
-    assert.equal(await first, `https://coverartarchive.org/release/${ids[2]}/front-250`);
+    const [first, second] = await Promise.all([getArtwork(value), getArtwork({ ...value })]);
+    assert.equal(first, `https://coverartarchive.org/release/${ids[2]}/front-250`);
+    assert.equal(second, first);
     assert.deepEqual(covers, [`/release/${ids[1]}/front-250`, `/release/${ids[2]}/front-250`]);
-    assert.equal(await getArtwork(value), await first);
+    assert.equal(await getArtwork(value), first);
     assert.equal(calls, 3);
     assert.notEqual(artworkKey(value), artworkKey({ ...value, album: 'Other album' }));
-    assert.equal(await getArtwork({ ...value, album: 'Record - Deluxe' }), await first);
+    assert.equal(await getArtwork({ ...value, album: 'Record - Deluxe' }), first);
     assert.equal(calls, 6);
     assert.equal(
       await getArtwork({ ...value, album: 'Missing' }),

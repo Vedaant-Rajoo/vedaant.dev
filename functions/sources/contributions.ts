@@ -25,6 +25,7 @@ export async function fetchContributions(
       contributionsRequest(token, now, AbortSignal.timeout(ms)),
     );
     if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
       return `HTTP ${response.status}`;
     }
     const body = JSON.parse(await read(response, 65_536));

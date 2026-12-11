@@ -14,6 +14,7 @@ async function readListen(
 ): Promise<NowPlaying | string> {
   const response = await fetch(url, { signal, headers: listenBrainzHeaders });
   if (!response.ok) {
+    await response.body?.cancel().catch(() => {});
     return `HTTP ${response.status}`;
   }
   return toNowPlaying(JSON.parse(await read(response, 65_536)), live) ?? 'unexpected body';

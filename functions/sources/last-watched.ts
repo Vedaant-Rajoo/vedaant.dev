@@ -9,6 +9,7 @@ export async function load(): Promise<{ lastWatched: LastWatched | null } | null
     // 3 s for the request and its body, under the hub's 5 s; the feed is about 50 entries.
     const response = await fetch(letterboxd, { signal: AbortSignal.timeout(3_000) });
     if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
       return fail(`HTTP ${response.status}`);
     }
     const value = toLastWatched(await read(response, 1_048_576));

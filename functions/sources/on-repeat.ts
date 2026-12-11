@@ -17,6 +17,7 @@ export async function fetchOnRepeat(ms: number): Promise<OnRepeat | undefined | 
       headers: listenBrainzHeaders,
     });
     if (!response.ok || response.status === 204) {
+      await response.body?.cancel().catch(() => {});
       return `HTTP ${response.status}`;
     }
     const value = toOnRepeat(JSON.parse(await read(response, 65_536)));

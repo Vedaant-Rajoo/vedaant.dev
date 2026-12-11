@@ -17,6 +17,7 @@ export async function load(token: string | undefined): Promise<{ reading: Readin
       signal: AbortSignal.timeout(3_000),
     });
     if (!response.ok) {
+      await response.body?.cancel().catch(() => {});
       return fail(`HTTP ${response.status}`);
     }
     const value = toReading(JSON.parse(await read(response, 65_536)));
