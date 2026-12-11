@@ -202,3 +202,84 @@ test('language mix closes its legend and quiets its tooltips as connectedCallbac
   mix.onpointerleave();
   assert.equal(mix.getAttribute('data-quiet'), null);
 });
+
+test('language mix skips unchanged shares, caches tags and replaces mix bar for zero CLS', () => {
+  const Mix = defineMix();
+  const segments = () =>
+    Array.from(
+      { length: 6 },
+      () =>
+        new Element({
+          '[data-mix-tag]': [new Element()],
+          '[data-mix-name]': [new Element()],
+          '[data-mix-percent]': [new Element()],
+        }),
+    );
+  const firstBar = new Element({ '[data-mix-segment]': segments() });
+  let replacedWith: Element | undefined;
+  let clones = 0;
+  Object.assign(firstBar, {
+    cloneNode: (deep?: boolean) => {
+      assert.equal(deep, true);
+      clones++;
+      const copy = new Element({ '[data-mix-segment]': segments() });
+      return copy;
+    },
+    replaceWith: (node: Element) => {
+      replacedWith = node;
+    },
+  });
+  const legend = Array.from(
+    { length: 6 },
+    () =>
+      new Element({
+        '[data-mix-name]': [new Element()],
+        '[data-mix-percent]': [new Element()],
+        svg: [new Element()],
+      }),
+  );
+  const mix = new Mix();
+  mix.children['[data-mix-bar]'] = [firstBar];
+  mix.children.li = legend;
+  let tagReads = 0;
+  const origGet = mix.getAttribute.bind(mix);
+  mix.getAttribute = (name: string) => {
+    if (name === 'data-tags') {
+      tagReads++;
+    }
+    return origGet(name);
+  };
+  mix.setAttribute('data-tags', JSON.stringify(tags));
+  mix.setAttribute('data-shares', JSON.stringify([{ name: 'TypeScript', percent: 100 }]));
+  mix.attributeChangedCallback();
+  assert.equal(clones, 1);
+  assert.ok(replacedWith);
+  assert.equal(
+    replacedWith.querySelectorAll('[data-mix-segment]')[0].querySelector('[data-mix-name]')
+      .textContent,
+    'TypeScript',
+  );
+
+  // Unchanged shares do not re-clone or re-write DOM.
+  mix.attributeChangedCallback();
+  assert.equal(clones, 1);
+
+  // A new share value updates without re-reading data-tags.
+  mix.children['[data-mix-bar]'] = [replacedWith];
+  let secondReplace: Element | undefined;
+  Object.assign(replacedWith, {
+    cloneNode: () => new Element({ '[data-mix-segment]': segments() }),
+    replaceWith: (node: Element) => {
+      secondReplace = node;
+    },
+  });
+  mix.setAttribute('data-shares', JSON.stringify([{ name: 'Go', percent: 100 }]));
+  mix.attributeChangedCallback();
+  assert.equal(tagReads, 1);
+  assert.ok(secondReplace);
+  assert.equal(
+    secondReplace.querySelectorAll('[data-mix-segment]')[0].querySelector('[data-mix-tag]')
+      .textContent,
+    '.go',
+  );
+});

@@ -18,3 +18,110 @@ import Base from '../layouts/Base.astro';
   <Projects />
   <Writing />
 </Base>
+
+<style is:global>
+  @layer base {
+    :root[data-fonts="loading"][data-ghost~="home"] {
+      --g-fs: var(--fs-3xl);
+      --g-tw: 1.75;
+      /* The hero's lines, the meta strip, the call-to-action row and the work section. */
+      --g-h: calc(var(--g-top) + var(--g-fs) * var(--lh-tight) + var(--sp-unit) * 4);
+      --g-hl: calc(var(--fs-lg) * var(--lh-snug));
+      --g-n: 1;
+      --g-h1: calc(var(--sp-unit) * 101);
+      --g-h2: 0px;
+      --g-h3: 0px;
+      --g-p: calc(var(--g-h) + var(--g-hl) * var(--g-n) + var(--sp-unit) * 4);
+      --g-pr: calc(var(--fs-sm) * var(--lh-snug));
+      --g-c: calc(var(--g-p) + var(--g-pr) + var(--sp-unit) * 4);
+      --g-line: calc(var(--fs-base) * var(--lh-body));
+      --g-c1: calc(var(--g-c) + var(--sp-unit) * 5.5);
+      --g-c2x: calc(var(--sp-unit) * 72);
+      --g-c2y: var(--g-c1);
+      --g-c2w: calc(var(--sp-unit) * 72);
+      --g-c3y: var(--g-c1);
+      --g-c3w: 0px;
+      --g-ch: calc(var(--sp-unit) * 11);
+      --g-r: calc(var(--g-c) + var(--g-ch) + var(--sp-section));
+      --g-rp: calc(var(--g-line) + var(--sp-unit) * 7);
+    }
+    @media (width < 622px) {
+      :root[data-fonts="loading"][data-ghost~="home"] {
+        --g-c1: calc(var(--g-c) + var(--g-line) / 2);
+        --g-c2x: 0px;
+        --g-c2y: calc(var(--g-c) + var(--g-line) + var(--sp-unit) * 5.5);
+        --g-c2w: min(100%, calc(var(--sp-unit) * 70));
+        --g-ch: calc(var(--g-line) + var(--sp-unit) * 11);
+      }
+    }
+    @media (width < 480px) {
+      :root[data-fonts="loading"][data-ghost~="home"] {
+        --g-rp: calc(var(--sp-unit) * 16);
+      }
+    }
+    @media (width < 444px) {
+      :root[data-fonts="loading"][data-ghost~="home"] {
+        --g-n: 2;
+        --g-h1: calc(var(--sp-unit) * 57);
+        --g-h2: calc(var(--sp-unit) * 43);
+      }
+    }
+    :root[data-fonts="loading"][data-ghost~="home"]::after {
+      content: "";
+      position: absolute;
+      inset-inline: max(var(--sp-gutter), calc((100% - var(--g-col)) / 2));
+      pointer-events: none;
+      animation: ghost-in var(--d-1) var(--ez-out) var(--wait-ghost) both;
+      inset-block-start: calc(var(--g-r) + 1px + var(--sp-stack) * 2 + var(--fs-xs) * var(--lh-snug));
+      block-size: calc(var(--g-rp) * 4);
+      background-image:
+        linear-gradient(
+          transparent calc((var(--g-rp) - var(--sp-unit) * 8) / 2),
+          var(--c-sunken) 0 calc((var(--g-rp) + var(--sp-unit) * 8) / 2),
+          transparent 0
+        ),
+        linear-gradient(transparent calc(var(--g-rp) - 1px), var(--c-line) 0);
+      background-repeat: repeat-y;
+      background-size:
+        calc(var(--sp-unit) * 8) var(--g-rp),
+        100% var(--g-rp);
+    }
+    :root[data-fonts="loading"][data-ghost~="home"]::before {
+      background-image:
+        var(--g-bar), var(--g-bar), var(--g-bar), var(--g-bar), var(--g-bar), var(--g-bar),
+        var(--g-bar), var(--g-bar), var(--g-bar), var(--g-bar),
+        repeating-linear-gradient(
+          90deg,
+          var(--c-line) 0 calc(var(--sp-unit) * 0.75),
+          transparent 0 calc(var(--sp-unit) * 1.5)
+        ),
+        var(--g-bar);
+      background-position:
+        0 calc(var(--sp-unit) * 10.5 - var(--fs-base) * 0.275),
+        var(--g-nav-x) calc(var(--g-nav-y) - var(--fs-sm) * 0.275),
+        0 calc(var(--g-top) + var(--g-fs) * (var(--lh-tight) - 0.7) / 2),
+        0 calc(var(--g-h) + var(--g-hl) * 0.5 - var(--fs-lg) * 0.275),
+        0 calc(var(--g-h) + var(--g-hl) * 1.5 - var(--fs-lg) * 0.275),
+        0 calc(var(--g-h) + var(--g-hl) * 2.5 - var(--fs-lg) * 0.275),
+        0 calc(var(--g-p) + var(--g-pr) / 2 - var(--fs-sm) * 0.275),
+        0 calc(var(--g-c1) - var(--fs-base) * 0.275),
+        var(--g-c2x) calc(var(--g-c2y) - var(--fs-base) * 0.275),
+        0 calc(var(--g-c3y) - var(--fs-base) * 0.275),
+        0 var(--g-r),
+        0 calc(var(--g-r) + 1px + var(--sp-stack) + var(--fs-xs) * (var(--lh-snug) - 0.6) / 2);
+      background-size:
+        calc(var(--sp-unit) * 7) calc(var(--fs-base) * 0.55),
+        var(--g-nav-w) calc(var(--fs-sm) * 0.55),
+        calc(var(--g-fs) * var(--g-tw)) calc(var(--g-fs) * 0.7),
+        var(--g-h1) calc(var(--fs-lg) * 0.55),
+        var(--g-h2) calc(var(--fs-lg) * 0.55),
+        var(--g-h3) calc(var(--fs-lg) * 0.55),
+        min(calc(var(--sp-unit) * 107), calc(100% - var(--sp-unit) * 16)) calc(var(--fs-sm) * 0.55),
+        calc(var(--sp-unit) * 68) calc(var(--fs-base) * 0.55),
+        var(--g-c2w) calc(var(--fs-base) * 0.55),
+        var(--g-c3w) calc(var(--fs-base) * 0.55),
+        100% 1px,
+        calc(var(--sp-unit) * 11) calc(var(--fs-xs) * 0.6);
+    }
+  }
+</style>

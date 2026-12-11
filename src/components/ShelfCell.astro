@@ -1,12 +1,7 @@
 ---
 import { shelf } from '../data/shelf';
-import {
-  credits,
-  type LastWatched,
-  type Reading,
-  readingCell,
-  watchedCell,
-} from '../data/shelf-live';
+import { readingCell, watchedCell } from '../data/shelf-cells';
+import { credits, type LastWatched, type Reading } from '../data/shelf-live';
 import Arrow from './Arrow.astro';
 
 // /now passes no value: the build's, the one /shelf's row shows. A state fixture passes one, or

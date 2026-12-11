@@ -1,6 +1,7 @@
 ---
 import { nowPlaying } from '../data/listenbrainz';
-import { type NowPlaying, nowPlayingText } from '../data/now-playing';
+import type { NowPlaying } from '../data/now-playing';
+import { nowPlayingText } from '../data/now-playing-text';
 import { credits } from '../data/shelf-live';
 import Arrow from './Arrow.astro';
 
@@ -54,8 +55,8 @@ const image = {
   <a {...root} class="-mx-2 flex flex-col gap-2.5 rounded-sm px-2 py-2 transition-colors duration-(--d-2)">
     <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
       <span class="meta text-xs text-fg-3">now playing</span>
-      <span class="meta ml-auto flex h-5 w-16 shrink-0 items-center text-xs whitespace-nowrap text-fg-3"
-        ><time data-now-playing="time" data-live-dot datetime={at ?? undefined} class="grow self-stretch text-right leading-5">{text.time}</time></span
+      <span class="meta ml-auto flex h-5 w-16 shrink-0 items-center justify-end text-xs whitespace-nowrap text-fg-3"
+        ><span data-live-dot aria-hidden="true"></span><time data-now-playing="time" datetime={at ?? undefined} class="leading-5">{text.time}</time></span
       >
     </span>
     <span class="flex flex-wrap items-center gap-3">
@@ -79,8 +80,37 @@ const image = {
   </a>
 </div>
 
-<style>
-  a[data-widget='now-playing']:not([href]) [data-now-playing-arrow] {
-    display: none;
+<style is:global>
+  /* The now-playing cell; NowPlaying.astro sets data-state. Idle and offline show the meta time;
+     empty and loading show none. live sets "now" in --c-live at text-sm medium after the live dot.
+     Only a cell with an href takes the hover fill and displays its outbound arrow. */
+  @layer components {
+    a[data-widget="now-playing"]:not([href]) [data-now-playing-arrow] {
+      display: none;
+    }
+    @media (hover: hover) {
+      a[data-widget="now-playing"][href]:hover {
+        background-color: var(--c-surface);
+      }
+    }
+    [data-widget="now-playing"][data-state="live"] .meta > * {
+      font-family: var(--ff-sans);
+      font-size: var(--fs-sm);
+      font-weight: var(--fw-medium);
+      color: var(--c-live);
+    }
+    /* Artwork that fails to load keeps the glyph. The hub hides a failed image, but without JS
+       nothing does, and Chromium draws its broken-image icon over the tile. Chromium and Firefox
+       render an image's ::after only while it is broken, never once it loads, so this one covers
+       the image's box with the tile as NowPlaying.astro draws it: its fill and its ♪. */
+    [data-now-playing="artwork"]::after {
+      content: "♪";
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: var(--c-sunken);
+    }
   }
 </style>

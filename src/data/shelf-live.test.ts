@@ -2,19 +2,17 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { toOnRepeat } from './now-playing';
 import { lastWatched, listening, reading, shelf } from './shelf';
+import { readingCell, watchedCell } from './shelf-cells';
 import {
-  listeningText,
-  readingCell,
   readingQuery,
   readingText,
   shelfFromLive,
-  shelfText,
   toLastWatched,
   toReading,
-  watchedCell,
   watchedText,
   withYear,
 } from './shelf-live';
+import { listeningText, shelfText } from './shelf-rows';
 
 // One diary entry as Letterboxd's feed writes it, trimmed to the parts the scan meets.
 const entry = (fields: Record<string, string>, extra = '') =>

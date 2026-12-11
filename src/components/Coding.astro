@@ -1,5 +1,6 @@
 ---
 import { type Coding, codingText, tag, tags } from '../data/coding';
+import { knownList } from '../data/coding-known';
 import { site } from '../data/site';
 import { coding } from '../data/wakatime';
 import Arrow from './Arrow.astro';
@@ -28,6 +29,7 @@ const slots = Array.from({ length: 6 }, (_, i) => ({
   data-widget="coding"
   data-state={state}
   data-zone={site.timeZone}
+  data-known={knownList}
   data-fixture={Astro.props.value || Astro.props.state ? '' : undefined}
   aria-live="off"
   aria-busy={state === 'loading' ? 'true' : undefined}
@@ -213,16 +215,22 @@ const slots = Array.from({ length: 6 }, (_, i) => ({
 <script>
   import { type Share, tag } from '../data/coding';
   import { nowFeed } from '../scripts/now-feed';
+  import { initArtwork, nowPlayingFeed } from '../scripts/now-playing-feed';
   import type { Hub } from '../scripts/presence-hub';
 
-  // /now's one feed, for all four of its daily cells (src/scripts/now-feed.ts), added to the hub
-  // once it is defined. This script adds it, so the page needs no script of its own.
+  // /now's live feeds: /api/activity for its four daily cells and /api/now-playing for the
+  // music card, added from one script so /now ships one page chunk and no script of its own.
+  initArtwork();
   customElements.whenDefined('presence-hub').then(() => {
-    (document.querySelector('presence-hub') as Hub).add(...nowFeed);
+    const hub = document.querySelector('presence-hub') as Hub | null;
+    hub?.add(...nowFeed);
+    hub?.add(...nowPlayingFeed);
   });
 
   customElements.define('language-mix', class extends HTMLElement {
     static observedAttributes = ['data-shares'];
+    tags?: Record<string, string>;
+    lastShares: string | null = null;
 
     connectedCallback() {
       const details = this.querySelector('details');
@@ -258,14 +266,23 @@ const slots = Array.from({ length: 6 }, (_, i) => ({
     }
 
     attributeChangedCallback() {
+      const raw = this.getAttribute('data-shares') ?? '[]';
+      if (raw === this.lastShares) {
+        return;
+      }
+      this.lastShares = raw;
       // The hub validates and strips the response before setting this attribute.
-      const shares: Share[] = JSON.parse(this.getAttribute('data-shares') ?? '[]');
-      const glyphs = JSON.parse(this.getAttribute('data-tags') ?? '{}');
+      const shares: Share[] = JSON.parse(raw);
+      const glyphs: Record<string, string> =
+        this.tags ?? JSON.parse(this.getAttribute('data-tags') ?? '{}');
+      this.tags = glyphs;
+      const bar = this.querySelector('[data-mix-bar]');
+      const root = bar && typeof bar.cloneNode === 'function' ? (bar.cloneNode(true) as Element) : this;
       const items = this.querySelectorAll('li');
-      const set = (root: Element, selector: string, text: string) => {
-        const node = root.querySelector(selector);
-        if (node) {
-          node.textContent = text;
+      const set = (node: Element, selector: string, text: string) => {
+        const target = node.querySelector(selector);
+        if (target) {
+          target.textContent = text;
         }
       };
       const fill = (
@@ -283,7 +300,7 @@ const slots = Array.from({ length: 6 }, (_, i) => ({
       };
       let x = 0;
       // Each bar segment with its tooltip, and the legend row of the same share.
-      this.querySelectorAll('[data-mix-segment]').forEach((slot, i) => {
+      root.querySelectorAll('[data-mix-segment]').forEach((slot, i) => {
         const share = shares[i];
         const width = share?.percent ?? 0;
         slot.setAttribute('style', `--x: ${x}; --w: ${width}`);
@@ -292,6 +309,9 @@ const slots = Array.from({ length: 6 }, (_, i) => ({
         fill(items[i], share?.name, i, width);
         x += width;
       });
+      if (bar && root !== this) {
+        bar.replaceWith(root);
+      }
     }
   });
 </script>

@@ -5,13 +5,8 @@ import {
   contributionsFromLive,
   contributionsText,
 } from '../data/contributions';
-import {
-  type LastWatched,
-  type Reading,
-  readingCell,
-  shelfFromLive,
-  watchedCell,
-} from '../data/shelf-live';
+import { readingCell, watchedCell } from '../data/shelf-cells';
+import { type LastWatched, type Reading, shelfFromLive } from '../data/shelf-live';
 import type { Hub } from './presence-hub';
 
 // /now's one feed: the coding, contributions, reading and last-watched values of one /api/activity
@@ -26,11 +21,25 @@ export interface Parts {
   'last-watched'?: LastWatched | null;
 }
 
+let allowed: ReadonlySet<string> | undefined;
+
+// Reads the allowlist rendered onto the coding widget once so the client bundle omits the word list.
+function knownLanguages(): ReadonlySet<string> {
+  if (!allowed) {
+    const raw = document.querySelector('[data-known]')?.getAttribute('data-known');
+    if (!raw) {
+      return new Set();
+    }
+    allowed = new Set(raw.trim().split(/\s+/));
+  }
+  return allowed;
+}
+
 // Every value the answer has that passes its check; null when none does, so the hub backs off.
 function read(body: unknown): Parts | null {
   const { reading, lastWatched } = shelfFromLive(body) ?? {};
   const parts = {
-    coding: codingFromLive(body) ?? undefined,
+    coding: codingFromLive(body, knownLanguages()) ?? undefined,
     contributions: contributionsFromLive(body) ?? undefined,
     reading,
     'last-watched': lastWatched,
@@ -65,6 +74,9 @@ function heat(widget: HTMLElement, value: Contributions) {
 function text(value: never, widget: HTMLElement) {
   const kind = widget.dataset.widget;
   if (kind === 'coding') {
+    widget
+      .querySelector('language-mix')
+      ?.setAttribute('data-shares', JSON.stringify((value as Coding).shares));
     return codingText(value, widget);
   }
   if (kind === 'contributions') {

@@ -7,14 +7,9 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { contributionsText } from '../src/data/contributions';
-import {
-  credits,
-  listeningText,
-  readingCell,
-  readingText,
-  watchedCell,
-  watchedText,
-} from '../src/data/shelf-live';
+import { readingCell, watchedCell } from '../src/data/shelf-cells';
+import { credits, readingText, watchedText } from '../src/data/shelf-live';
+import { listeningText } from '../src/data/shelf-rows';
 
 // Client JS gzip per page, as AGENTS.md sets it: 7 KB on /now, 5 KB on every other page.
 const budget = (page: string) => (page === 'now/index.html' ? 7168 : 5120);

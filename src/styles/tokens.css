@@ -68,6 +68,7 @@
     --d-2: 160ms;
     --d-3: 240ms;
     --d-sig: 640ms;
+    --wait-ghost: 160ms;
     --ez-out: cubic-bezier(0.22, 1, 0.36, 1);
     --ez-in-out: cubic-bezier(0.65, 0, 0.35, 1);
     --ez-in: cubic-bezier(0.55, 0, 1, 0.45);

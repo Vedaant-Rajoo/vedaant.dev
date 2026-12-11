@@ -1,7 +1,12 @@
 /* Tokens first, so they form the lowest layer and any later layer may override one on :root. */
 @import "./tokens.css";
-/* Scan src/ only; words in docs, comments and scripts would otherwise become utilities. */
+/* Scan UI source files only; exclude prose, tests, scripts, data modules and dev fixtures. */
 @import "tailwindcss" source("../");
+@source not "../content";
+@source not "../data";
+@source not "../scripts";
+@source not "../**/*.test.ts";
+@source not "../pages/[fixture].astro";
 
 /* Utilities read the tokens by reference: a token re-declared on a subtree is honoured. */
 @theme inline {
@@ -77,10 +82,9 @@
   }
 
   /* The loading ghost (design L1): bars where the page will land, shapes only, as text would be in
-     the fallback font. html::before draws the header and title, and on home the hero, the meta
-     strip and the work label; html::after draws home's first four ledger rows. The geometry comes
-     from the layout's own tokens; home's breakpoints are where its lines wrap. It fades in after
-     --d-2, so a fast or cached load never shows it, and goes with the same cut as the page shows. */
+     the fallback font. html::before draws the header, optional back link, title and meta line; home
+     extends this with its hero and rows in index.astro. It fades in after --wait-ghost, so a fast
+     or cached load never shows it, and goes with the same cut as the page shows. */
   :root[data-fonts="loading"] {
     --g-col: var(--w-col);
     --g-bar: linear-gradient(var(--c-sunken) 0 0);
@@ -103,54 +107,9 @@
   :root[data-fonts="loading"][data-ghost~="wide"] {
     --g-col: var(--w-wide);
   }
-  :root[data-fonts="loading"][data-ghost~="home"] {
-    --g-fs: var(--fs-3xl);
-    --g-tw: 1.75;
-    /* The hero's lines, the meta strip, the call-to-action row and the work section. */
-    --g-h: calc(var(--g-top) + var(--g-fs) * var(--lh-tight) + var(--sp-unit) * 4);
-    --g-hl: calc(var(--fs-lg) * var(--lh-snug));
-    --g-n: 1;
-    --g-h1: calc(var(--sp-unit) * 101);
-    --g-h2: 0px;
-    --g-h3: 0px;
-    --g-p: calc(var(--g-h) + var(--g-hl) * var(--g-n) + var(--sp-unit) * 4);
-    --g-pr: calc(var(--fs-sm) * var(--lh-snug));
-    --g-c: calc(var(--g-p) + var(--g-pr) + var(--sp-unit) * 4);
-    --g-line: calc(var(--fs-base) * var(--lh-body));
-    --g-c1: calc(var(--g-c) + var(--sp-unit) * 5.5);
-    --g-c2x: calc(var(--sp-unit) * 72);
-    --g-c2y: var(--g-c1);
-    --g-c2w: calc(var(--sp-unit) * 72);
-    --g-c3y: var(--g-c1);
-    --g-c3w: 0px;
-    --g-ch: calc(var(--sp-unit) * 11);
-    --g-r: calc(var(--g-c) + var(--g-ch) + var(--sp-section));
-    --g-rp: calc(var(--g-line) + var(--sp-unit) * 7);
-  }
   @media (width < 640px) {
     :root[data-fonts="loading"] {
       --g-nav-w: calc(var(--sp-unit) * 68);
-    }
-  }
-  @media (width < 622px) {
-    :root[data-fonts="loading"][data-ghost~="home"] {
-      --g-c1: calc(var(--g-c) + var(--g-line) / 2);
-      --g-c2x: 0px;
-      --g-c2y: calc(var(--g-c) + var(--g-line) + var(--sp-unit) * 5.5);
-      --g-c2w: min(100%, calc(var(--sp-unit) * 70));
-      --g-ch: calc(var(--g-line) + var(--sp-unit) * 11);
-    }
-  }
-  @media (width < 480px) {
-    :root[data-fonts="loading"][data-ghost~="home"] {
-      --g-rp: calc(var(--sp-unit) * 16);
-    }
-  }
-  @media (width < 444px) {
-    :root[data-fonts="loading"][data-ghost~="home"] {
-      --g-n: 2;
-      --g-h1: calc(var(--sp-unit) * 57);
-      --g-h2: calc(var(--sp-unit) * 43);
     }
   }
   @media (width < 370px) {
@@ -160,14 +119,13 @@
       --g-nav-y: calc(var(--sp-unit) * 23.5);
     }
   }
-  :root[data-fonts="loading"]::before,
-  :root[data-fonts="loading"][data-ghost~="home"]::after {
+  :root[data-fonts="loading"]::before {
     content: "";
     position: absolute;
     inset-inline: max(var(--sp-gutter), calc((100% - var(--g-col)) / 2));
     pointer-events: none;
     background-repeat: no-repeat;
-    animation: ghost-in var(--d-1) var(--ez-out) var(--d-2) both;
+    animation: ghost-in var(--d-1) var(--ez-out) var(--wait-ghost) both;
   }
   /* Header, title and one meta line: what every page opens with. */
   :root[data-fonts="loading"]::before {
@@ -195,59 +153,6 @@
       var(--g-crumb-w) calc(var(--fs-xs) * 0.55),
       calc(var(--g-fs) * var(--g-tw)) calc(var(--g-fs) * 0.7),
       min(100%, calc(var(--sp-unit) * 96)) calc(var(--fs-sm) * 0.5);
-  }
-  :root[data-fonts="loading"][data-ghost~="home"]::before {
-    background-image:
-      var(--g-bar), var(--g-bar), var(--g-bar), var(--g-bar), var(--g-bar), var(--g-bar),
-      var(--g-bar), var(--g-bar), var(--g-bar), var(--g-bar),
-      repeating-linear-gradient(
-        90deg,
-        var(--c-line) 0 calc(var(--sp-unit) * 0.75),
-        transparent 0 calc(var(--sp-unit) * 1.5)
-      ),
-      var(--g-bar);
-    background-position:
-      0 calc(var(--sp-unit) * 10.5 - var(--fs-base) * 0.275),
-      var(--g-nav-x) calc(var(--g-nav-y) - var(--fs-sm) * 0.275),
-      0 calc(var(--g-top) + var(--g-fs) * (var(--lh-tight) - 0.7) / 2),
-      0 calc(var(--g-h) + var(--g-hl) * 0.5 - var(--fs-lg) * 0.275),
-      0 calc(var(--g-h) + var(--g-hl) * 1.5 - var(--fs-lg) * 0.275),
-      0 calc(var(--g-h) + var(--g-hl) * 2.5 - var(--fs-lg) * 0.275),
-      0 calc(var(--g-p) + var(--g-pr) / 2 - var(--fs-sm) * 0.275),
-      0 calc(var(--g-c1) - var(--fs-base) * 0.275),
-      var(--g-c2x) calc(var(--g-c2y) - var(--fs-base) * 0.275),
-      0 calc(var(--g-c3y) - var(--fs-base) * 0.275),
-      0 var(--g-r),
-      0 calc(var(--g-r) + 1px + var(--sp-stack) + var(--fs-xs) * (var(--lh-snug) - 0.6) / 2);
-    background-size:
-      calc(var(--sp-unit) * 7) calc(var(--fs-base) * 0.55),
-      var(--g-nav-w) calc(var(--fs-sm) * 0.55),
-      calc(var(--g-fs) * var(--g-tw)) calc(var(--g-fs) * 0.7),
-      var(--g-h1) calc(var(--fs-lg) * 0.55),
-      var(--g-h2) calc(var(--fs-lg) * 0.55),
-      var(--g-h3) calc(var(--fs-lg) * 0.55),
-      min(calc(var(--sp-unit) * 107), calc(100% - var(--sp-unit) * 16)) calc(var(--fs-sm) * 0.55),
-      calc(var(--sp-unit) * 68) calc(var(--fs-base) * 0.55),
-      var(--g-c2w) calc(var(--fs-base) * 0.55),
-      var(--g-c3w) calc(var(--fs-base) * 0.55),
-      100% 1px,
-      calc(var(--sp-unit) * 11) calc(var(--fs-xs) * 0.6);
-  }
-  /* Home's first four ledger rows: a tile and the hairline under each, one row's pitch repeated. */
-  :root[data-fonts="loading"][data-ghost~="home"]::after {
-    inset-block-start: calc(var(--g-r) + 1px + var(--sp-stack) * 2 + var(--fs-xs) * var(--lh-snug));
-    block-size: calc(var(--g-rp) * 4);
-    background-image:
-      linear-gradient(
-        transparent calc((var(--g-rp) - var(--sp-unit) * 8) / 2),
-        var(--c-sunken) 0 calc((var(--g-rp) + var(--sp-unit) * 8) / 2),
-        transparent 0
-      ),
-      linear-gradient(transparent calc(var(--g-rp) - 1px), var(--c-line) 0);
-    background-repeat: repeat-y;
-    background-size:
-      calc(var(--sp-unit) * 8) var(--g-rp),
-      100% var(--g-rp);
   }
   @keyframes ghost-in {
     from {
@@ -347,187 +252,6 @@
   details[open] > summary [data-marker]::after {
     content: "−" / "";
   }
-  .prose {
-    max-width: var(--w-measure);
-    overflow-wrap: anywhere;
-  }
-  .prose > * + *,
-  .prose blockquote > * + * {
-    margin-block-start: var(--sp-row);
-  }
-  .prose > :is(h2, h3, h4, h5, h6) {
-    font-weight: var(--fw-medium);
-  }
-  .prose > h2 {
-    margin-block-start: --spacing(12);
-    border-block-start: 1px dashed var(--c-line);
-    padding-block-start: var(--sp-stack);
-    font-size: var(--fs-xl);
-    line-height: var(--lh-snug);
-    letter-spacing: var(--ls-snug);
-  }
-  .prose > h3 {
-    margin-block-start: var(--sp-stack);
-    font-size: var(--fs-lg);
-    line-height: var(--lh-snug);
-    letter-spacing: var(--ls-snug);
-  }
-  .prose > :is(h2, h3, h4, h5, h6) + * {
-    margin-block-start: --spacing(4);
-  }
-  .prose :is(ul, ol) {
-    padding-inline-start: --spacing(5);
-  }
-  .prose ul {
-    list-style-type: disc;
-  }
-  .prose ol {
-    list-style-type: decimal;
-  }
-  .prose li + li,
-  .prose li > :is(ul, ol) {
-    margin-block-start: --spacing(2);
-  }
-  /* The label column: a case study's decisions (chose, over, because) and /now's sections, each
-     label in a mono column 96px wide. A dd's basis is the rest of its line, and at least 11rem, so
-     every pair starts a line, and when large text leaves less beside the label, the dd moves under
-     it. A long word or URL breaks rather than widen the page. */
-  :is(.prose dl, .labels) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: --spacing(2) --spacing(4);
-    overflow-wrap: anywhere;
-  }
-  :is(.prose dl, .labels) > dt {
-    flex: 0 0 --spacing(24);
-    font-family: var(--ff-mono);
-    font-feature-settings: var(--mono-features);
-    font-size: var(--fs-xs);
-    line-height: var(--lh-snug);
-    letter-spacing: var(--ls-mono);
-    color: var(--c-fg-3);
-  }
-  :is(.prose dl, .labels) > dd {
-    flex: 1 1 max(--spacing(44), 100% - --spacing(28));
-    min-width: 0;
-  }
-  /* Links in prose and in /now's sections, as the link utility draws them. A link in a line of
-     prose keeps the line's height, not 44px. */
-  :is(.prose, .labels) a {
-    text-decoration-line: underline;
-    text-decoration-color: var(--c-fg-3);
-    transition: text-decoration-color var(--d-1) var(--ez-out);
-  }
-  :is(.prose, .labels) a:hover {
-    text-decoration-color: var(--c-fg);
-  }
-  /* An external one ends in ↗ (FR-SH-5), drawn as Arrow.astro draws it, so the underline stops at
-     the word; screen readers skip it. shortcut: internal links are root-relative; absolute web
-     links are outbound. If absolute internal URLs are needed, classify against the configured
-     site origin instead. */
-  :is(.prose, .labels) a:is([href^="https://"], [href^="http://"], [href^="//"])::after {
-    content: "↗" / "";
-    display: inline-block;
-    padding-inline-start: --spacing(1);
-    font-family: var(--ff-sans);
-  }
-  /* A quote is set in italic at text-lg and nothing else: sans italic, synthesized, so
-     it requests no font. */
-  .prose blockquote {
-    font-style: italic;
-    font-size: var(--fs-lg);
-    line-height: var(--lh-snug);
-    letter-spacing: var(--ls-snug);
-  }
-  .prose > hr {
-    margin-block: --spacing(12);
-    border-color: var(--c-line);
-  }
-  .prose > .footnotes {
-    margin-block-start: --spacing(12);
-    border-block-start: 1px dashed var(--c-line);
-    padding-block-start: var(--sp-stack);
-  }
-  /* Code blocks: the surface fill, a hairline, --r-2, mono at text-sm. Shiki's
-     css-variables theme colours each token through these variables: keywords and strings in the
-     two code colours, comments in --c-fg-2. Any other is unmapped, so its var() is invalid at
-     computed-value time and it inherits the foreground. A long line scrolls inside the block,
-     which Shiki makes focusable (tabindex="0") for the keyboard. */
-  .prose pre {
-    --astro-code-foreground: var(--c-fg);
-    --astro-code-background: var(--c-surface);
-    --astro-code-token-comment: var(--c-fg-2);
-    --astro-code-token-keyword: var(--c-code-keyword);
-    --astro-code-token-string: var(--c-code-string);
-    --astro-code-token-string-expression: var(--c-code-string);
-    overflow-x: auto;
-    border: 1px solid var(--c-line);
-    border-radius: var(--r-2);
-    padding: --spacing(3.5) --spacing(4);
-    font-size: var(--fs-sm);
-    line-height: var(--lh-body);
-    letter-spacing: var(--ls-mono);
-  }
-  /* The copy button: Prose.astro puts it in .code, an empty box just before the block, so
-     it sits in the block's top-right corner and stays there while the code scrolls. At rest
-     the chip holds a copy glyph; a press replaces it with the word "copied". ::after makes the
-     target 44px. With scripting on, the block keeps that
-     target's height free above the first line from the first paint: the chip covers no code at any
-     scroll position, and adding it moves nothing. Without JS the block stays as above. */
-  @media (scripting: enabled) {
-    .prose pre {
-      padding-block-start: --spacing(11);
-    }
-  }
-  .prose .code {
-    position: relative;
-  }
-  /* The box takes the block's place in the spacing above, so the block itself adds none. */
-  .prose .code + pre {
-    margin-block-start: 0;
-  }
-  .prose .code > button {
-    position: absolute;
-    inset-block-start: --spacing(2);
-    inset-inline-end: --spacing(2);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-inline-size: --spacing(7);
-    min-block-size: --spacing(7);
-    border: 1px solid var(--c-line);
-    border-radius: var(--r-1);
-    background: var(--c-bg);
-    padding-inline: --spacing(2);
-    font-family: var(--ff-mono);
-    font-feature-settings: var(--mono-features);
-    font-size: var(--fs-xs);
-    font-style: normal;
-    letter-spacing: var(--ls-mono);
-    color: var(--c-fg-3);
-    text-align: center;
-    cursor: pointer;
-  }
-  /* The resting mark is a text glyph (no icon set). The sans stack draws it, as the clock's
-     sun and moon do, because the Geist subset has no copy symbol. */
-  .prose .code > button span {
-    font-family: var(--ff-sans);
-    font-size: var(--fs-base);
-    line-height: 1;
-  }
-  .prose .code > button:hover {
-    border-color: var(--c-line-2);
-    color: var(--c-fg);
-  }
-  /* The target: 8px past the chip on every side. The insets start at its padding box, inside the
-     1px border. A press replaces the glyph with "copied", which is wider; the chip grows to the
-     left, inside the band, and the code does not move. */
-  .prose .code > button::after {
-    content: "";
-    position: absolute;
-    inset: calc(--spacing(-2) - 1px);
-  }
 }
 
 /* The theme reveal. theme.ts sets --vt-x and --vt-y, the clock's centre, and --vt-r, a radius
@@ -551,29 +275,15 @@
   }
 }
 
-/* The now-playing cell; NowPlaying.astro sets data-state. The coding cell has no live
-   state, so none of this reaches it. Idle and offline show the meta time; empty and loading,
-   which has no snapshot and so no value, show none. live sets "now" in --c-live at text-sm
-   medium after the live dot. The cell's link is an <a> in every state, so only one with a URL
-   takes the hover fill. */
+/* The live dot before a live widget's state word: the presence line's "listening" and
+   NowPlaying's "now". Its expanding ring animates on the compositor (transform + opacity) and
+   stays still when reduced motion is requested. */
 @layer components {
-  @media (hover: hover) {
-    a[data-widget="now-playing"][href]:hover {
-      background-color: var(--c-surface);
-    }
+  [data-live-dot] {
+    display: none;
   }
-  [data-widget="now-playing"][data-state="live"] .meta > * {
-    font-family: var(--ff-sans);
-    font-size: var(--fs-sm);
-    font-weight: var(--fw-medium);
-    color: var(--c-live);
-  }
-  /* The live dot, before a live widget's state word: the presence line's "listening" and this
-     cell's "now". It pulses at the signature tier as a ring that grows and fades, and stays still
-     when reduced motion is asked for. Forced colours would paint it in the Canvas colour, so there
-     it takes CanvasText. */
-  [data-state="live"] [data-live-dot]::before {
-    content: "";
+  [data-state="live"] [data-live-dot] {
+    position: relative;
     display: inline-block;
     vertical-align: calc(var(--sp-unit) / 4);
     inline-size: --spacing(1.75);
@@ -581,37 +291,33 @@
     margin-inline-end: --spacing(1.5);
     border-radius: var(--r-pill);
     background: currentColor;
+    color: var(--c-live);
   }
   @media (prefers-reduced-motion: no-preference) {
-    [data-state="live"] [data-live-dot]::before {
+    [data-state="live"] [data-live-dot]::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: currentColor;
       animation: now-pulse var(--d-sig) var(--ez-out) infinite;
     }
   }
   @media (forced-colors: active) {
-    [data-state="live"] [data-live-dot]::before {
+    [data-state="live"] [data-live-dot],
+    [data-state="live"] [data-live-dot]::after {
       forced-color-adjust: none;
       background: CanvasText;
     }
   }
   @keyframes now-pulse {
     from {
-      box-shadow: 0 0 0 0 currentColor;
+      transform: scale(1);
+      opacity: 0.7;
     }
     to {
-      box-shadow: 0 0 0 var(--sp-unit) transparent;
+      transform: scale(2.14);
+      opacity: 0;
     }
-  }
-  /* Artwork that fails to load keeps the glyph. The hub hides a failed image, but without JS
-     nothing does, and Chromium draws its broken-image icon over the tile. Chromium and Firefox
-     render an image's ::after only while it is broken, never once it loads, so this one covers
-     the image's box with the tile as NowPlaying.astro draws it: its fill and its ♪. */
-  [data-now-playing="artwork"]::after {
-    content: "♪";
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background-color: var(--c-sunken);
   }
 }

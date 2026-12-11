@@ -113,9 +113,9 @@ const shelfCells: { state: string; cells: ComponentProps<typeof ShelfCell>[] }[]
     <ol role="list" class="divide-y divide-line wrap-anywhere">
       {
         states.map(({ state, value, coding, codingState, mix }) => (
-          <li class="flex flex-wrap gap-x-6 gap-y-2 py-2.5">
+          <li class="flex flex-wrap gap-x-6 gap-y-2 py-2">
             {widgets.map(({ name, Widget }) => (
-              <div data-column class="flex min-w-0 grow basis-48 flex-col gap-1.5">
+              <div data-column class="flex min-w-0 grow basis-48 flex-col gap-2">
                 <p class="meta flex flex-col text-xs text-fg-3">
                   <span>{state} · {name}</span>
                   <span data-height class="whitespace-nowrap">unmeasured</span>
@@ -125,7 +125,7 @@ const shelfCells: { state: string; cells: ComponentProps<typeof ShelfCell>[] }[]
             ))}
             {/* The coding cell and the shelf rows take their own values, so they are not in the
                 widget list. */}
-            <div data-column class="flex min-w-0 grow basis-48 flex-col gap-1.5">
+            <div data-column class="flex min-w-0 grow basis-48 flex-col gap-2">
               <p class="meta flex flex-col text-xs text-fg-3">
                 <span>{state} · Coding</span>
                 <span data-height class="whitespace-nowrap">unmeasured</span>
@@ -133,7 +133,7 @@ const shelfCells: { state: string; cells: ComponentProps<typeof ShelfCell>[] }[]
               <Coding value={{ ...coding, shares: [...mix] }} state={codingState} />
             </div>
             {rows.map((row) => (
-              <div data-column class="flex min-w-0 grow basis-48 flex-col gap-1.5">
+              <div data-column class="flex min-w-0 grow basis-48 flex-col gap-2">
                 <p class="meta flex flex-col text-xs text-fg-3">
                   <span>{state} · ShelfRow {row.kind}</span>
                   <span data-height class="whitespace-nowrap">unmeasured</span>
@@ -152,7 +152,7 @@ const shelfCells: { state: string; cells: ComponentProps<typeof ShelfCell>[] }[]
     <ol role="list" class="divide-y divide-line">
       {
         heatmaps.map(({ state, value }) => (
-          <li data-column class="flex min-w-0 flex-col gap-1.5 py-2.5">
+          <li data-column class="flex min-w-0 flex-col gap-2 py-2">
             <p class="meta flex flex-col text-xs text-fg-3">
               <span>{state} · Heatmap</span>
               <span data-height class="whitespace-nowrap">unmeasured</span>
@@ -166,9 +166,9 @@ const shelfCells: { state: string; cells: ComponentProps<typeof ShelfCell>[] }[]
     <ol role="list" class="divide-y divide-line wrap-anywhere">
       {
         shelfCells.map(({ state, cells }) => (
-          <li class="flex flex-wrap gap-x-6 gap-y-2 py-2.5">
+          <li class="flex flex-wrap gap-x-6 gap-y-2 py-2">
             {cells.map((cell) => (
-              <div data-column class="flex min-w-0 grow basis-48 flex-col gap-1.5">
+              <div data-column class="flex min-w-0 grow basis-48 flex-col gap-2">
                 <p class="meta flex flex-col text-xs text-fg-3">
                   <span>{state} · ShelfCell {cell.kind}</span>
                   <span data-height class="whitespace-nowrap">unmeasured</span>

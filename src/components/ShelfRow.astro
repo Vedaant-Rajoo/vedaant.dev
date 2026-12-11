@@ -5,11 +5,11 @@ import { shelf } from '../data/shelf';
 import {
   credits,
   type LastWatched,
-  listeningText,
   type Reading,
   readingText,
   watchedText,
 } from '../data/shelf-live';
+import { listeningText } from '../data/shelf-rows';
 import Row from './Row.astro';
 
 // /shelf passes no value: the build's. A state fixture passes one, or null for nothing current.

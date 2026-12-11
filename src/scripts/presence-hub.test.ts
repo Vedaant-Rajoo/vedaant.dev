@@ -3,9 +3,13 @@ import { readFileSync } from 'node:fs';
 import { after, afterEach, beforeEach, test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
+import { knownList } from '../data/coding-known';
 import { cells } from '../data/contributions';
 import * as shelfLive from '../data/shelf-live';
+import * as shelfRowsModule from '../data/shelf-rows';
 import { nowFeed } from './now-feed';
+import { nowPlayingFeed } from './now-playing-feed';
+import { presenceFeed } from './presence-feed';
 import type { Hub } from './presence-hub';
 
 // Just enough of a page for the hub: widgets with text holders, one visibility listener, and
@@ -23,6 +27,8 @@ let requests: string[] = [];
 let answers: (() => Response | Promise<Response>)[] = [];
 const page = {
   hidden: false,
+  querySelector: (selector: string) =>
+    selector === '[data-known]' ? { getAttribute: () => knownList } : null,
   querySelectorAll: (selector: string) => (selector.startsWith('[data-widget]') ? widgets : []),
 };
 
@@ -176,8 +182,11 @@ async function addShelfFeed() {
   runInNewContext(shelfScript, {
     exports: {},
     require: (name: string) => {
-      assert.equal(name, '../data/shelf-live');
-      return shelfLive;
+      if (name === '../data/shelf-live') {
+        return shelfLive;
+      }
+      assert.equal(name, '../data/shelf-rows');
+      return shelfRowsModule;
     },
     customElements: { whenDefined: async (name: string) => assert.equal(name, 'presence-hub') },
     document: { querySelector: (selector: string) => (selector === 'presence-hub' ? hub : null) },
@@ -423,11 +432,11 @@ test('a daily coding snapshot keeps an absolute heartbeat after a hidden page re
   assert.deepEqual(requests, ['/api/activity']);
 });
 
-test('the music widgets ask /api/now-playing each minute, by its Expires', async () => {
+test('presence asks /api/now-playing each minute, by its Expires', async () => {
   const line = new Widget({ widget: 'presence', state: 'idle' }, ['state', 'track', 'artist']);
-  const cell = new Widget({ widget: 'now-playing', state: 'idle' }, ['track', 'rest', 'time']);
-  widgets = [line, cell];
+  widgets = [line];
   hub.connectedCallback();
+  hub.add(...presenceFeed);
   const track = {
     state: 'idle',
     track: 'Song',
@@ -440,6 +449,28 @@ test('the music widgets ask /api/now-playing each minute, by its Expires', async
   answers.push(answer(track, 60), answer(track, 60, 50));
   assert.equal(await elapse(), 0);
   assert.equal(line.holders.track.textContent, 'Song');
+  assert.equal(await elapse(), 60_000);
+  // A hit 50 s old goes stale in 10 s, but the next poll waits the minute.
+  assert.equal(delay(), 60_000);
+  assert.deepEqual(requests, ['/api/now-playing', '/api/now-playing']);
+});
+
+test('now-playing asks /api/now-playing each minute, by its Expires', async () => {
+  const cell = new Widget({ widget: 'now-playing', state: 'idle' }, ['track', 'rest', 'time']);
+  widgets = [cell];
+  hub.connectedCallback();
+  hub.add(...nowPlayingFeed);
+  const track = {
+    state: 'idle',
+    track: 'Song',
+    artist: 'Band',
+    album: null,
+    at: '2026-11-01T11:00:00.000Z',
+    url: null,
+    artwork: null,
+  };
+  answers.push(answer(track, 60), answer(track, 60, 50));
+  assert.equal(await elapse(), 0);
   // The /now cell puts the artist on a line of its own, with no separator before it.
   assert.equal(cell.holders.track.textContent, 'Song');
   assert.equal(cell.holders.rest.textContent, '\u2068Band\u2069');
@@ -702,4 +733,66 @@ test('/now: a cell without an <abbr> still gets its texts', async () => {
   await elapse();
   assert.equal(watched.holders.name.textContent, '⁨Clueless⁩ (1995)');
   assert.equal(watched.holders.meta.getAttribute('datetime'), '2026-10-28');
+});
+
+test('write() replaces leaf holders via shallow clone when replaceWith is available', async () => {
+  class LiveHolder extends Element {
+    replaced?: LiveHolder;
+    cloneNode(deep?: boolean) {
+      assert.equal(deep, false);
+      return new LiveHolder();
+    }
+    replaceWith(next: LiveHolder) {
+      this.replaced = next;
+    }
+  }
+  class LiveTime extends Time {
+    replaced?: LiveTime;
+    cloneNode(deep?: boolean) {
+      assert.equal(deep, false);
+      return new LiveTime();
+    }
+    replaceWith(next: LiveTime) {
+      this.replaced = next;
+    }
+  }
+  const cell = new Widget({ widget: 'coding', state: 'idle', zone }, []);
+  const today = new LiveHolder();
+  const language = new LiveHolder();
+  const time = new LiveTime();
+  cell.holders = { today, language, time };
+  widgets = [cell];
+  hub.connectedCallback();
+  hub.add(...nowFeed);
+  answers.push(answer(body()));
+  await elapse();
+  assert.equal(today.textContent, 'build');
+  assert.equal(today.replaced?.textContent, '2h 10m that day');
+  assert.equal(language.replaced?.textContent, ' · top Go');
+  assert.equal(time.replaced?.textContent, 'last heartbeat 1 Nov, 16:30');
+  assert.equal(time.replaced?.getAttribute('datetime'), body().coding.at);
+});
+
+test('live music poll failure moves presence from live to offline with last track text', async () => {
+  const line = new Widget({ widget: 'presence', state: 'idle' }, ['state', 'track', 'artist']);
+  widgets = [line];
+  hub.connectedCallback();
+  hub.add(...presenceFeed);
+  const track = {
+    state: 'live',
+    track: 'Song',
+    artist: 'Band',
+    album: null,
+    at: '2026-11-01T11:00:00.000Z',
+    url: null,
+    artwork: null,
+  };
+  answers.push(answer(track, 60), answer(null, 0));
+  assert.equal(await elapse(), 0);
+  assert.equal(line.dataset.state, 'live');
+  assert.equal(line.holders.state.textContent, 'listening — ');
+  assert.equal(await elapse(), 60_000);
+  assert.equal(line.dataset.state, 'offline');
+  assert.equal(line.holders.state.textContent, 'not listening — last: ');
+  assert.equal(line.holders.track.textContent, 'Song');
 });

@@ -1,17 +1,12 @@
 import type { Coding } from '../data/coding';
-import {
-  fromLive,
-  type NowPlaying,
-  nowPlayingText,
-  presenceState,
-  presenceText,
-} from '../data/now-playing';
+import type { NowPlaying } from '../data/now-playing';
 import type { Shelf } from '../data/shelf-live';
 import type { Parts } from './now-feed';
 
 // The one <presence-hub> per page (Base.astro) keeps the live widgets current. Each feed reads one
-// of the site's own endpoints: the music widgets /api/now-playing, and, added by its page's own
-// script, /now's four daily cells or /shelf's three rows /api/activity, once per poll.
+// of the site's own endpoints, registered by the components or pages that render its widgets:
+// the music widgets read /api/now-playing, and /now's four daily cells or /shelf's three rows
+// read /api/activity, once per poll.
 // One request at a time, later after failures, each feed on its own (FR-LV-4).
 // Only widgets built from the build-time value are driven; state fixtures carry data-fixture.
 // /now's value is composite: each cell takes its own part.
@@ -37,6 +32,7 @@ class Feed {
     readonly text?: (
       value: never,
       widget: HTMLElement,
+      state?: string,
     ) => Record<string, string | null | undefined> | undefined,
     // A composite value's part for one widget, as /now's four cells take theirs: undefined when the
     // answer leaves it out or it fails its check, which is that widget's failure while the others
@@ -91,7 +87,7 @@ class Feed {
   // row too, is written with the feed's texts for the widget, unless it has none.
   update(widget: HTMLElement, own: Value | null | undefined) {
     if (own === undefined) {
-      fail(widget, this.last);
+      fail(widget, this.last, this.text);
     } else if (own && 'state' in own) {
       show(widget, own.state, own, this.text);
     } else {
@@ -103,55 +99,28 @@ class Feed {
   }
 }
 
-const feeds = [new Feed('/api/now-playing', ['now-playing', 'presence'], fromLive)];
+const feeds: Feed[] = [];
 const schedule = () => {
   for (const feed of feeds) {
     feed.schedule();
   }
 };
 
-// The answer names its artwork: a new URL replaces the image, none hides it, and the same URL
-// leaves it as it is, hidden too if it failed to load.
-function showArtwork(widget: HTMLElement, { artwork = null }: NowPlaying) {
-  const image = widget.querySelector<HTMLImageElement>('[data-now-playing="artwork"]');
-  if (!image || image.getAttribute('src') === artwork) {
-    return;
-  }
-  attribute(image, 'src', artwork);
-  image.hidden = !artwork;
-}
-
 const attribute = (element: Element, name: string, value: string | null) =>
   value ? element.setAttribute(name, value) : element.removeAttribute(name);
 
-function texts(kind: string | undefined, shown: string, value: NowPlaying) {
-  return kind === 'presence' ? presenceText(shown, value) : nowPlayingText(shown, value);
-}
-
-// A feed's own texts, as the coding cell's, replace the music widgets'.
+// A feed's text formatter builds the widget's slot map and updates any DOM outside those slots.
 function show(widget: HTMLElement, state: string, value: NowPlaying | Coding, text?: Feed['text']) {
   const kind = widget.dataset.widget;
-  const shown = kind === 'presence' ? presenceState(state, value as NowPlaying) : state;
-  widget.dataset.state = shown;
+  widget.dataset.state = state;
   widget.removeAttribute('aria-busy');
-  if (kind === 'coding') {
-    widget
-      .querySelector('language-mix')
-      ?.setAttribute('data-shares', JSON.stringify((value as Coding).shares));
+  const texts = text?.(value as never, widget, state);
+  if (texts) {
+    write(widget, kind, texts, value.at);
   }
-  if (kind === 'now-playing') {
-    showArtwork(widget, value as NowPlaying);
-    attribute(widget, 'href', (value as NowPlaying).url);
-  }
-  write(
-    widget,
-    kind,
-    text?.(value as never, widget) ?? texts(kind, shown, value as NowPlaying),
-    value.at,
-  );
 }
 
-// Writes each text into its holder, [data-<kind>="<name>"], and `at` on a <time>.
+// Replaces each matched leaf holder via shallow clone so updating text alongside siblings causes no CLS.
 function write(
   widget: HTMLElement,
   kind: string | undefined,
@@ -159,14 +128,18 @@ function write(
   at: string | null = null,
 ) {
   for (const [name, text] of Object.entries(texts)) {
-    // Always a new text node, even for the same text: a kept node that moves when the text before
-    // it changes counts as a layout shift.
     const holder = widget.querySelector(`[data-${kind}="${name}"]`);
-    if (holder) {
-      holder.textContent = text;
+    if (!holder) {
+      continue;
     }
-    if (holder instanceof HTMLTimeElement) {
-      attribute(holder, 'datetime', at);
+    const target =
+      typeof holder.replaceWith === 'function' ? (holder.cloneNode(false) as Element) : holder;
+    target.textContent = text;
+    if (target instanceof HTMLTimeElement) {
+      attribute(target, 'datetime', at);
+    }
+    if (target !== holder) {
+      holder.replaceWith(target);
     }
   }
 }
@@ -174,13 +147,13 @@ function write(
 // A failed poll keeps every text and marks a kept value offline. Live is the exception: "now"
 // would no longer be true, so it shows the same value as offline, worded as idle. A shelf row has
 // no state, so it only keeps its text.
-function fail(widget: HTMLElement, last: Value | undefined) {
+function fail(widget: HTMLElement, last: Value | undefined, text?: Feed['text']) {
   const state = widget.dataset.state;
   if (!state) {
     return;
   }
   if (state === 'live' && last && 'state' in last) {
-    show(widget, 'offline', last);
+    show(widget, 'offline', last, text);
   } else {
     widget.dataset.state = state === 'idle' || state === 'offline' ? 'offline' : 'empty';
     widget.removeAttribute('aria-busy');
@@ -202,16 +175,6 @@ customElements.define(
   'presence-hub',
   class extends HTMLElement {
     connectedCallback() {
-      for (const image of this.ownerDocument.querySelectorAll<HTMLImageElement>(
-        '[data-now-playing="artwork"]',
-      )) {
-        image.addEventListener('error', () => {
-          image.hidden = true;
-        });
-        if (image.complete && image.hasAttribute('src') && image.naturalWidth === 0) {
-          image.hidden = true;
-        }
-      }
       start();
     }
 

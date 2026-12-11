@@ -4,11 +4,11 @@ import {
   fromLive,
   latestListen,
   playingNow,
-  shownAlbum,
   toNowPlaying,
   toOnRepeat,
   topReleaseGroups,
 } from './now-playing';
+import { shownAlbum } from './now-playing-text';
 import snapshot from './snapshots/listenbrainz.json';
 
 const now = Date.parse('2026-10-14T09:30:59Z');
