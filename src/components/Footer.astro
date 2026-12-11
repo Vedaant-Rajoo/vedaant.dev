@@ -30,8 +30,9 @@ const updated = `${built.year}-${built.month}-${built.day}`;
   <p class="meta text-xs text-fg-3">
     built with Astro · <a href={site.source} class="link">source<Arrow>↗</Arrow></a> · updated <time datetime={updated} class="whitespace-nowrap">{day(updated)}</time>
   </p>
-  {/* src/scripts/copy.ts, which Base.astro loads, copies an email link's address on click. */}
+  {/* src/scripts/copy.ts and theme.ts, which Base.astro loads, announce actions here. */}
   <span id="copy-status" class="sr-only" aria-live="polite"></span>
+  <span id="theme-status" class="sr-only" aria-live="polite"></span>
 </footer>
 
 <style>
