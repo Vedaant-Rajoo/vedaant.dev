@@ -9,6 +9,7 @@ import { tag, tags } from '../data/coding';
 class Element {
   attributes = new Map<string, string>();
   classes = new Set<string>();
+  listeners = new Map<string, ((event: unknown) => void)[]>();
   textContent = '';
   classList = {
     contains: (name: string) => this.classes.has(name),
@@ -40,6 +41,16 @@ class Element {
   // undefined when nothing matches, where the DOM gives null: the script tests ':hover' for it.
   querySelector(selector: string) {
     return this.querySelectorAll(selector)[0];
+  }
+  addEventListener(type: string, listener: (event: unknown) => void) {
+    const list = this.listeners.get(type) ?? [];
+    list.push(listener);
+    this.listeners.set(type, list);
+  }
+  dispatch(type: string, event: unknown) {
+    for (const listener of this.listeners.get(type) ?? []) {
+      listener(event);
+    }
   }
 }
 
@@ -162,16 +173,22 @@ test('language mix closes its legend and quiets its tooltips as connectedCallbac
   mix.connectedCallback();
   const press = (key: string, target: Element) => listeners.keydown({ key, target });
 
-  // The open legend stays open for a click on a row and for Escape from outside it.
+  // A click on a row or focus moving inside keeps it open; Escape from outside closes without
+  // moving focus, Escape from inside focuses the summary, and focusout outside closes it.
   listeners.click({ target: row });
-  press('Escape', outside);
+  details.dispatch('focusout', { relatedTarget: row });
   assert.deepEqual([details.open, focused], [true, false]);
-  // Escape from inside closes it and focuses the summary; a click outside closes it alone.
+  press('Escape', outside);
+  assert.deepEqual([details.open, focused], [false, false]);
+  details.open = true;
   press('Escape', summary);
   assert.deepEqual([details.open, focused], [false, true]);
   details.open = true;
   focused = false;
   listeners.click({ target: outside });
+  assert.deepEqual([details.open, focused], [false, false]);
+  details.open = true;
+  details.dispatch('focusout', { relatedTarget: outside });
   assert.deepEqual([details.open, focused], [false, false]);
 
   // Escape quiets the tooltips only over a segment, until the pointer leaves the whole mix.

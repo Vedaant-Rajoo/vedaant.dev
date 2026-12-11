@@ -14,7 +14,6 @@ interface Props {
 const { value = nowPlaying, state = value.state === 'empty' ? 'empty' : 'idle' } = Astro.props;
 const { at, url, artwork } = value;
 const text = nowPlayingText(state, value);
-const When = at ? 'time' : 'span';
 const root = {
   href: url,
   'data-widget': 'now-playing',
@@ -50,13 +49,13 @@ const image = {
     shortcut: h-lh needs the lh unit (Chrome 109, Safari 16.4, Firefox 120); before those,
     an empty artist line collapses and the title moves. A rem height per line works there,
     if they matter. */}
-<div class="flex flex-col justify-between gap-2 rounded-lg border border-line px-4.5 pt-2 pb-4">
+<div class="flex flex-col justify-between gap-3.5 rounded-lg border border-line px-4.5 pt-2 pb-4">
   {/* biome-ignore lint/a11y/useValidAnchor: the href is the track's URL, set by the hub; without one this is no link. */}
   <a {...root} class="-mx-2 flex flex-col gap-2.5 rounded-sm px-2 py-2 transition-colors duration-(--d-2)">
     <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
       <span class="meta text-xs text-fg-3">now playing</span>
       <span class="meta ml-auto flex h-5 w-16 shrink-0 items-center text-xs whitespace-nowrap text-fg-3"
-        ><When data-now-playing="time" data-live-dot datetime={at} class="grow self-stretch text-right leading-5">{text.time}</When></span
+        ><time data-now-playing="time" data-live-dot datetime={at ?? undefined} class="grow self-stretch text-right leading-5">{text.time}</time></span
       >
     </span>
     <span class="flex flex-wrap items-center gap-3">
@@ -67,7 +66,7 @@ const image = {
       >
       <span class="flex min-w-0 grow basis-24 flex-col">
         <span class="h-lh truncate leading-(--lh-snug)"
-          ><bdi data-now-playing="track" class="font-medium">{text.track}</bdi></span
+          ><bdi data-now-playing="track" class="font-medium">{text.track}</bdi><span data-now-playing-arrow><Arrow>↗</Arrow></span></span
         >
         <span data-now-playing="rest" class="mt-0.5 h-lh truncate text-sm leading-(--lh-snug) text-fg-2"
           >{text.rest}</span
@@ -79,3 +78,9 @@ const image = {
     <span>{credits['on-repeat'].label}<Arrow>↗</Arrow></span>
   </a>
 </div>
+
+<style>
+  a[data-widget='now-playing']:not([href]) [data-now-playing-arrow] {
+    display: none;
+  }
+</style>

@@ -197,7 +197,7 @@ export function codingText(
   return {
     today: `${today} that day`,
     // The separator is text, not a ::before, which Chrome counts as a shift when the time changes.
-    language: name ? ` · top language ${name}` : '',
+    language: name ? ` · top ${name}` : '',
     time: at ? `last heartbeat ${heartbeat(at, zone)}` : '',
   };
 }

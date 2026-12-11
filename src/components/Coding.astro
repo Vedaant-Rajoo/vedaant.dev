@@ -63,7 +63,7 @@ const slots = Array.from({ length: 6 }, (_, i) => ({
         >
           {/* The 2px gap before each later segment separates it, and leaves an empty one undrawn. */}
           <span data-mix-fill class:list={['absolute right-0 top-2.25 h-1.5', bar, i > 0 ? 'left-0.5' : 'left-0']} />
-          <span data-mix-tip class="invisible absolute bottom-6 flex w-max items-center gap-2 rounded-lg border border-line bg-bg px-2.5 py-2 group-hover/segment:visible">
+          <span data-mix-tip class="invisible absolute bottom-6 flex w-max items-center gap-2 rounded-lg border border-line bg-bg px-2.5 py-2">
             <span data-mix-tag class="meta rounded-sm border border-line-2 px-1 text-xs text-fg-2">{share ? tag(tags, share.name) : ''}</span>
             <span data-mix-name class="text-sm font-medium">{share?.name ?? (i === 0 ? '—' : '')}</span>
             <span data-mix-percent class="meta ml-2 text-xs text-fg-2">{share ? `${share.percent}%` : ''}</span>
@@ -159,16 +159,54 @@ const slots = Array.from({ length: 6 }, (_, i) => ({
     visibility: hidden;
   }
 
-  @media (hover: hover) {
-    [data-mix-segment]:hover::after {
+  @media (hover: hover) and (pointer: fine) {
+    /* Escape hides an open tooltip until the pointer leaves the whole mix, not just the bar (WCAG 1.4.13);
+       gate behind :defined so JS-off users never trigger an undismissable hover overlay. */
+    language-mix:defined:not([data-quiet]) [data-mix-segment]:hover [data-mix-tip],
+    language-mix:defined:not([data-quiet]) [data-mix-segment]:hover::after {
       visibility: visible;
     }
   }
 
-  /* Escape hides an open tooltip until the pointer leaves the whole mix, not just the bar (WCAG 1.4.13). */
-  [data-quiet] [data-mix-tip],
-  [data-quiet] [data-mix-segment]::after {
-    visibility: hidden;
+  @media (forced-colors: active) {
+    [data-mix-fill] {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+    [data-mix-segment][data-other] > [data-mix-fill] {
+      background: repeating-linear-gradient(to right, CanvasText 0 2px, transparent 2px 3px);
+    }
+    [data-mix-segment]:not([data-other]):nth-child(2) > [data-mix-fill] {
+      opacity: 0.8;
+    }
+    [data-mix-segment]:not([data-other]):nth-child(3) > [data-mix-fill] {
+      opacity: 0.65;
+    }
+    [data-mix-segment]:not([data-other]):nth-child(4) > [data-mix-fill] {
+      opacity: 0.5;
+    }
+    [data-mix-segment]:not([data-other]):nth-child(5) > [data-mix-fill] {
+      opacity: 0.35;
+    }
+    svg rect {
+      fill: CanvasText;
+      stroke: CanvasText;
+    }
+    li:nth-child(2) svg rect {
+      fill-opacity: 0.8;
+    }
+    li:nth-child(3) svg rect {
+      fill-opacity: 0.65;
+    }
+    li:nth-child(4) svg rect {
+      fill-opacity: 0.5;
+    }
+    li:nth-child(5) svg rect {
+      fill-opacity: 0.35;
+    }
+    .other {
+      stroke: CanvasText;
+    }
   }
 </style>
 
@@ -191,13 +229,16 @@ const slots = Array.from({ length: 6 }, (_, i) => ({
       document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') {
           // Escape hides an open tooltip until the pointer leaves the mix (WCAG 1.4.13), and closes
-          // the legend from inside it.
+          // the open legend (returning focus to summary only when Escape came from inside it).
           if (this.querySelector('[data-mix-segment]:hover')) {
             this.toggleAttribute('data-quiet', true);
           }
-          if (details?.open && details.contains(event.target as Node)) {
+          if (details?.open) {
+            const inside = details.contains(event.target as Node);
             details.open = false;
-            details.querySelector('summary')?.focus();
+            if (inside) {
+              details.querySelector('summary')?.focus();
+            }
           }
         }
       });
@@ -208,6 +249,12 @@ const slots = Array.from({ length: 6 }, (_, i) => ({
           details.open = false;
         }
       });
+      // Tabbing past the open legend closes it so it never obscures the credit link below.
+      details?.addEventListener('focusout', (event) => {
+        if (details.open && !details.contains(event.relatedTarget as Node)) {
+          details.open = false;
+        }
+      });
     }
 
     attributeChangedCallback() {
@@ -215,19 +262,34 @@ const slots = Array.from({ length: 6 }, (_, i) => ({
       const shares: Share[] = JSON.parse(this.getAttribute('data-shares') ?? '[]');
       const glyphs = JSON.parse(this.getAttribute('data-tags') ?? '{}');
       const items = this.querySelectorAll('li');
+      const set = (root: Element, selector: string, text: string) => {
+        const node = root.querySelector(selector);
+        if (node) {
+          node.textContent = text;
+        }
+      };
+      const fill = (
+        element: Element | undefined,
+        name: string | undefined,
+        i: number,
+        width: number,
+      ) => {
+        if (!element) {
+          return;
+        }
+        element.toggleAttribute('data-other', name === 'other');
+        set(element, '[data-mix-name]', name ?? (i ? '' : '—'));
+        set(element, '[data-mix-percent]', width ? `${width}%` : '');
+      };
       let x = 0;
       // Each bar segment with its tooltip, and the legend row of the same share.
       this.querySelectorAll('[data-mix-segment]').forEach((slot, i) => {
         const share = shares[i];
         const width = share?.percent ?? 0;
-        const item = items[i];
         slot.setAttribute('style', `--x: ${x}; --w: ${width}`);
-        slot.querySelector('[data-mix-tag]')!.textContent = share ? tag(glyphs, share.name) : '';
-        for (const element of [slot, item]) {
-          element.toggleAttribute('data-other', share?.name === 'other');
-          element.querySelector('[data-mix-name]')!.textContent = share?.name ?? (i ? '' : '—');
-          element.querySelector('[data-mix-percent]')!.textContent = width ? `${width}%` : '';
-        }
+        set(slot, '[data-mix-tag]', share ? tag(glyphs, share.name) : '');
+        fill(slot, share?.name, i, width);
+        fill(items[i], share?.name, i, width);
         x += width;
       });
     }

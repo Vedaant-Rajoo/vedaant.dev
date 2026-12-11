@@ -387,7 +387,7 @@ test('a coding holder gains and clears its heartbeat datetime, idle without one 
   await elapse();
   assert.equal(cell.dataset.state, 'idle');
   assert.equal(cell.holders.today.textContent, '45m that day');
-  assert.equal(cell.holders.language.textContent, ' · top language Go');
+  assert.equal(cell.holders.language.textContent, ' · top Go');
   assert.equal(cell.holders.time.getAttribute('datetime'), null);
   assert.equal(cell.holders.time.textContent, '');
   answers.push(
@@ -672,6 +672,25 @@ test('/now: a cell whose texts throw keeps its texts, and the others and the fee
   assert.equal(coding.holders.today.textContent, '2h 10m that day');
   assert.equal(reading.holders.name.textContent, 'Dune');
   assert.equal(delay(), 86_400_000);
+});
+
+test('/now: a malformed comma-key shelf row does not discard valid sibling widgets', async () => {
+  const page4 = nowCells();
+  const [coding, heat, reading, watched] = page4;
+  widgets = [...page4];
+  hub.connectedCallback();
+  hub.add(...nowFeed);
+  answers.push(
+    answer({
+      ...nowBody(),
+      reading: { 'creator,title': 'T' },
+    }),
+  );
+  await elapse();
+  assert.equal(coding.holders.today.textContent, '2h 10m that day');
+  assert.equal(heat.holders.total.textContent, '730 contributions');
+  assert.equal(watched.holders.name.textContent, '\u2068Clueless\u2069 (1995)');
+  assert.equal(reading.holders.name.textContent, 'build');
 });
 
 test('/now: a cell without an <abbr> still gets its texts', async () => {
