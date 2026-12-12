@@ -50,7 +50,24 @@ const all = (html: string, re: RegExp) => [...html.matchAll(re)].map((m) => m[1]
 const attr = (tag: string, name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1];
 const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" };
 const decode = (s = '') => s.replace(/&(amp|lt|gt|quot|#39);/g, (_, e) => entities[e]);
+const expectedLayers = ['properties', 'tokens', 'theme', 'base', 'components', 'utilities'];
 const sum = (sizes: number[]) => sizes.reduce((a, b) => a + b, 0);
+
+// First-appearance order of CSS cascade layers across a page's active <style> elements.
+function layerOrder(styles: string[]) {
+  const seen: string[] = [];
+  for (const css of styles) {
+    for (const [, raw] of css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/@layer\s+([^{;]+)[{;]/g)) {
+      for (const name of raw.split(',')) {
+        const layer = name.trim();
+        if (layer && !seen.includes(layer)) {
+          seen.push(layer);
+        }
+      }
+    }
+  }
+  return seen;
+}
 // The element whose start tag begins at `at`, up to the tag that closes it: tags are counted, void
 // and self-closed ones skipped. Text holds no "<" (Astro escapes it), so only tags match.
 const voids = /^(area|br|col|embed|hr|img|input|link|meta|source|wbr)$/i;
@@ -229,7 +246,14 @@ for (const page of pages.sort()) {
   const js = sum(parts.map(([, size]) => size));
   // inlineStylesheets: 'always' puts all CSS in <style>; a <noscript> one never applies with JS on.
   const styled = html.replace(/<noscript>[\s\S]*?<\/noscript>/g, '');
-  const css = sum(all(styled, /<style\b[^>]*>([\s\S]*?)<\/style>/g).map(gz));
+  const styles = all(styled, /<style\b[^>]*>([\s\S]*?)<\/style>/g);
+  const layers = layerOrder(styles).filter((layer) => expectedLayers.includes(layer));
+  if (layers.join(',') !== expectedLayers.join(',')) {
+    problems.push(
+      `${page}: CSS @layer order is [${layers.join(', ')}], expected [${expectedLayers.join(', ')}]`,
+    );
+  }
+  const css = sum(styles.map(gz));
   const size = gz(Buffer.from(html));
   const report = [
     `${page}: JS ${js} B, ${budget(page) - js} B left (${parts.map((p) => p.join(' ')).join(', ')})`,

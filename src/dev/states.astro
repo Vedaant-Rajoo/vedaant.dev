@@ -90,8 +90,7 @@ const shelfCells: { state: string; cells: ComponentProps<typeof ShelfCell>[] }[]
 {/* A dev page, so its labels name the components. One row per state, its widgets side by side
     while each fits 12rem, else one under another; the basis is fixed, so a widget's width never
     depends on its state. Each label keeps two lines, so filling a height moves nothing. Only
-    utilities other pages already use: Tailwind reads this file too, and a new one would reach
-    every page's CSS. */}
+    utilities production pages already emit: global.css excludes src/dev from Tailwind scanning. */}
 <Base
   title="states"
   description="dev only · simulated states; live, idle and offline use the committed ListenBrainz snapshot"
@@ -107,7 +106,7 @@ const shelfCells: { state: string; cells: ComponentProps<typeof ShelfCell>[] }[]
     <ol role="list" class="divide-y divide-line wrap-anywhere">
       {
         states.map(({ state, value, coding, codingState, mix }) => (
-          <li class="flex flex-wrap gap-x-6 gap-y-2 py-2">
+          <li class="flex flex-wrap gap-x-4 gap-y-2 py-2">
             {widgets.map(({ name, Widget }) => (
               <div data-column class="flex min-w-0 grow basis-48 flex-col gap-2">
                 <p class="meta flex flex-col text-xs text-fg-3">
@@ -160,7 +159,7 @@ const shelfCells: { state: string; cells: ComponentProps<typeof ShelfCell>[] }[]
     <ol role="list" class="divide-y divide-line wrap-anywhere">
       {
         shelfCells.map(({ state, cells }) => (
-          <li class="flex flex-wrap gap-x-6 gap-y-2 py-2">
+          <li class="flex flex-wrap gap-x-4 gap-y-2 py-2">
             {cells.map((cell) => (
               <div data-column class="flex min-w-0 grow basis-48 flex-col gap-2">
                 <p class="meta flex flex-col text-xs text-fg-3">

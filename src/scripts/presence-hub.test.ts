@@ -946,6 +946,8 @@ test('data-fixture widgets are ignored and nowPlayingFeed preloads artwork safel
     answers.push(
       answer({ ...baseTrack, url: url1, artwork: art1 }, 60),
       answer({ ...baseTrack, url: url1, artwork: art2 }, 60),
+      answer({ ...baseTrack, url: url1, artwork: art3 }, 60),
+      answer({ ...baseTrack, url: url1, artwork: art2 }, 60),
       answer({ ...baseTrack, url: null, artwork: art3 }, 60),
       answer({ ...baseTrack, url: null, artwork: null }, 60),
     );
@@ -967,11 +969,24 @@ test('data-fixture widgets are ignored and nowPlayingFeed preloads artwork safel
     assert.equal(art.hidden, false);
     assert.equal(art.getAttribute('src'), art2);
 
+    // Reverting to the previous cover while a new preload is in flight cancels the pending cover.
+    await elapse();
+    assert.equal(art.hidden, true);
+    assert.equal(created[2].src, art3);
+    await elapse();
+    assert.equal(created[3].src, art2);
+    created[2].onload?.();
+    assert.equal(art.hidden, true);
+    assert.equal(art.getAttribute('src'), art2);
+    created[3].onload?.();
+    assert.equal(art.hidden, false);
+    assert.equal(art.getAttribute('src'), art2);
+
     // Failed preload clears src and leaves hidden true; null clears href and src.
     await elapse();
     assert.equal(cell.getAttribute('href'), null);
     assert.equal(art.hidden, true);
-    created[2].onerror?.();
+    created[4].onerror?.();
     assert.equal(art.getAttribute('src'), null);
 
     await elapse();
