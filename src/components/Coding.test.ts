@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { runInNewContext } from 'node:vm';
-import ts from 'typescript';
 import { tag, tags } from '../data/coding';
+import { defineLanguageMix } from '../scripts/language-mix';
 
 // Only the DOM operations used by language-mix; execute its real script without shipping a test hook.
 class Element {
   attributes = new Map<string, string>();
   classes = new Set<string>();
+  listeners = new Map<string, ((event: unknown) => void)[]>();
   textContent = '';
   classList = {
     contains: (name: string) => this.classes.has(name),
@@ -41,6 +41,16 @@ class Element {
   querySelector(selector: string) {
     return this.querySelectorAll(selector)[0];
   }
+  addEventListener(type: string, listener: (event: unknown) => void) {
+    const list = this.listeners.get(type) ?? [];
+    list.push(listener);
+    this.listeners.set(type, list);
+  }
+  dispatch(type: string, event: unknown) {
+    for (const listener of this.listeners.get(type) ?? []) {
+      listener(event);
+    }
+  }
 }
 
 type Mix = Element & {
@@ -49,23 +59,17 @@ type Mix = Element & {
   onpointerleave(): void;
 };
 
-// The language-mix class from the component's real script, with `document` for its listeners.
-function defineMix(document = {}) {
-  const source = readFileSync('src/components/Coding.astro', 'utf8');
-  const script = source.split('<script>')[1].split('</script>')[0];
+// The real custom element factory from language-mix.ts, with mocked Element, registry, and doc.
+function defineMix(doc: Record<string, unknown> = {}) {
   let Mix!: new () => Mix;
-  runInNewContext(
-    ts.transpile(script.slice(script.indexOf("customElements.define('language-mix'"))),
+  defineLanguageMix(
     {
-      tag,
-      document,
-      HTMLElement: Element,
-      customElements: {
-        define: (_: string, element: typeof Mix) => {
-          Mix = element;
-        },
+      define: (_: string, element: new () => HTMLElement) => {
+        Mix = element as unknown as new () => Mix;
       },
     },
+    Element as unknown as typeof HTMLElement,
+    doc as unknown as Document,
   );
   return Mix;
 }
@@ -162,16 +166,22 @@ test('language mix closes its legend and quiets its tooltips as connectedCallbac
   mix.connectedCallback();
   const press = (key: string, target: Element) => listeners.keydown({ key, target });
 
-  // The open legend stays open for a click on a row and for Escape from outside it.
+  // A click on a row or focus moving inside keeps it open; Escape from outside closes without
+  // moving focus, Escape from inside focuses the summary, and focusout outside closes it.
   listeners.click({ target: row });
-  press('Escape', outside);
+  details.dispatch('focusout', { relatedTarget: row });
   assert.deepEqual([details.open, focused], [true, false]);
-  // Escape from inside closes it and focuses the summary; a click outside closes it alone.
+  press('Escape', outside);
+  assert.deepEqual([details.open, focused], [false, false]);
+  details.open = true;
   press('Escape', summary);
   assert.deepEqual([details.open, focused], [false, true]);
   details.open = true;
   focused = false;
   listeners.click({ target: outside });
+  assert.deepEqual([details.open, focused], [false, false]);
+  details.open = true;
+  details.dispatch('focusout', { relatedTarget: outside });
   assert.deepEqual([details.open, focused], [false, false]);
 
   // Escape quiets the tooltips only over a segment, until the pointer leaves the whole mix.
@@ -184,4 +194,85 @@ test('language mix closes its legend and quiets its tooltips as connectedCallbac
   assert.equal(mix.getAttribute('data-quiet'), '');
   mix.onpointerleave();
   assert.equal(mix.getAttribute('data-quiet'), null);
+});
+
+test('language mix skips unchanged shares, caches tags and replaces mix bar for zero CLS', () => {
+  const Mix = defineMix();
+  const segments = () =>
+    Array.from(
+      { length: 6 },
+      () =>
+        new Element({
+          '[data-mix-tag]': [new Element()],
+          '[data-mix-name]': [new Element()],
+          '[data-mix-percent]': [new Element()],
+        }),
+    );
+  const firstBar = new Element({ '[data-mix-segment]': segments() });
+  let replacedWith: Element | undefined;
+  let clones = 0;
+  Object.assign(firstBar, {
+    cloneNode: (deep?: boolean) => {
+      assert.equal(deep, true);
+      clones++;
+      const copy = new Element({ '[data-mix-segment]': segments() });
+      return copy;
+    },
+    replaceWith: (node: Element) => {
+      replacedWith = node;
+    },
+  });
+  const legend = Array.from(
+    { length: 6 },
+    () =>
+      new Element({
+        '[data-mix-name]': [new Element()],
+        '[data-mix-percent]': [new Element()],
+        svg: [new Element()],
+      }),
+  );
+  const mix = new Mix();
+  mix.children['[data-mix-bar]'] = [firstBar];
+  mix.children.li = legend;
+  let tagReads = 0;
+  const origGet = mix.getAttribute.bind(mix);
+  mix.getAttribute = (name: string) => {
+    if (name === 'data-tags') {
+      tagReads++;
+    }
+    return origGet(name);
+  };
+  mix.setAttribute('data-tags', JSON.stringify(tags));
+  mix.setAttribute('data-shares', JSON.stringify([{ name: 'TypeScript', percent: 100 }]));
+  mix.attributeChangedCallback();
+  assert.equal(clones, 1);
+  assert.ok(replacedWith);
+  assert.equal(
+    replacedWith.querySelectorAll('[data-mix-segment]')[0].querySelector('[data-mix-name]')
+      .textContent,
+    'TypeScript',
+  );
+
+  // Unchanged shares do not re-clone or re-write DOM.
+  mix.attributeChangedCallback();
+  assert.equal(clones, 1);
+
+  // A new share value updates without re-reading data-tags.
+  mix.children['[data-mix-bar]'] = [replacedWith];
+  let secondReplace: Element | undefined;
+  Object.assign(replacedWith, {
+    cloneNode: () => new Element({ '[data-mix-segment]': segments() }),
+    replaceWith: (node: Element) => {
+      secondReplace = node;
+    },
+  });
+  mix.setAttribute('data-shares', JSON.stringify([{ name: 'Go', percent: 100 }]));
+  mix.attributeChangedCallback();
+  assert.equal(tagReads, 1);
+  assert.ok(secondReplace);
+  assert.equal(
+    secondReplace.querySelectorAll('[data-mix-segment]')[0].querySelector('[data-mix-tag]')
+      .textContent,
+    '.go',
+  );
 });

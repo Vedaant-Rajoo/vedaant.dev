@@ -10,7 +10,10 @@ import {
   toCoding,
   toShares,
 } from './coding';
+import { knownSet } from './coding-known';
 import snapshot from './snapshots/wakatime.json';
+
+const known = knownSet();
 
 // A day of WakaTime's summaries and users/current, as WakaTime answers them, trimmed to what
 // toCoding reads plus the project, branch and editor names it must never pass on. Days are
@@ -116,7 +119,7 @@ test('a day without a minute yet shows the newest earlier day that has one, with
   });
   assert.deepEqual(codingText(value as Coding, { dataset: { zone: 'Asia/Kolkata' } }), {
     today: '2h 10m that day',
-    language: ' · top language Go',
+    language: ' · top Go',
     time: 'last heartbeat 6 Nov, 23:40',
   });
   // The newest day wins whatever the order, and a minute is enough.
@@ -152,11 +155,11 @@ test("the heartbeat shows only when it is on the day shown, never a later day's"
   assert.equal(later?.today, '2h 0m');
   assert.deepEqual(codingText(later as Coding, cell), {
     today: '2h 0m that day',
-    language: ' · top language TypeScript',
+    language: ' · top TypeScript',
     time: '',
   });
   // The hub takes an idle value without a heartbeat as it is.
-  assert.deepEqual(codingFromLive({ coding: later }), later);
+  assert.deepEqual(codingFromLive({ coding: later }, known), later);
   // The day's first and last seconds are on it, in Kolkata.
   assert.equal(at('2026-11-09T18:30:00Z'), '2026-11-09T18:30:00.000Z');
   assert.equal(at('2026-11-10T18:29:59Z'), '2026-11-10T18:29:00.000Z');
@@ -225,7 +228,7 @@ test('duration reads hours and minutes', () => {
 });
 
 test('the committed snapshot is a value the hub accepts', () => {
-  assert.deepEqual(codingFromLive({ coding: snapshot }), snapshot as Coding);
+  assert.deepEqual(codingFromLive({ coding: snapshot }, known), snapshot as Coding);
 });
 
 test('codingFromLive keeps only the shape the Function writes', () => {
@@ -236,9 +239,12 @@ test('codingFromLive keeps only the shape the Function writes', () => {
     at: '2026-10-31T11:50:00.000Z',
     shares: [{ name: 'C++', percent: 100 }],
   };
-  assert.deepEqual(codingFromLive({ coding: live }), live);
+  assert.deepEqual(codingFromLive({ coding: live }, known), live);
   assert.deepEqual(
-    codingFromLive({ coding: { ...live, state: 'empty', language: null, today: null, at: null } }),
+    codingFromLive(
+      { coding: { ...live, state: 'empty', language: null, today: null, at: null } },
+      known,
+    ),
     {
       state: 'empty',
       language: null,
@@ -297,18 +303,23 @@ test('codingFromLive keeps only the shape the Function writes', () => {
       })),
     },
   ]) {
-    assert.equal(codingFromLive({ coding: bad }), null, JSON.stringify(bad));
+    assert.equal(codingFromLive({ coding: bad }, known), null, JSON.stringify(bad));
   }
   // An /api/activity body without a coding value, as when WakaTime failed, is no value either.
   for (const body of [null, 'x', [], {}, { reading: null }, live]) {
-    assert.equal(codingFromLive(body), null, JSON.stringify(body));
+    assert.equal(codingFromLive(body, known), null, JSON.stringify(body));
   }
+  assert.equal(codingFromLive({ coding: live }, new Set()), null);
+  assert.equal(codingFromLive({ coding: { ...live, language: null } }, new Set()), null);
   // Extra fields are dropped, so nothing else reaches the page.
-  assert.deepEqual(codingFromLive({ coding: { ...live, project: 'secret' } }), live);
+  assert.deepEqual(codingFromLive({ coding: { ...live, project: 'secret' } }, known), live);
   assert.deepEqual(
-    codingFromLive({
-      coding: { ...live, shares: [{ name: 'C++', percent: 100, project: 'secret' }] },
-    }),
+    codingFromLive(
+      {
+        coding: { ...live, shares: [{ name: 'C++', percent: 100, project: 'secret' }] },
+      },
+      known,
+    ),
     live,
   );
 });
@@ -325,7 +336,7 @@ test('codingText: the heartbeat date and minute, in the clock zone, stay true fo
   const cell = { dataset: { zone: 'Asia/Kolkata' } };
   assert.deepEqual(codingText(value, cell), {
     today: '1h 20m that day',
-    language: ' · top language TypeScript',
+    language: ' · top TypeScript',
     time: 'last heartbeat 1 Nov, 17:25',
   });
   assert.equal(

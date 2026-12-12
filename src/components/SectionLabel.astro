@@ -22,7 +22,7 @@ const { label, count, href, word = 'all', id } = Astro.props;
         href={href}
         class="meta target link -my-3.5 justify-end text-xs text-fg-3"
       >
-        <span>{word}<Arrow>→</Arrow></span>
+        <span>{word}{word === 'all' && label && <span class="sr-only"> {label}</span>}<Arrow>→</Arrow></span>
       </a>
     )
   }

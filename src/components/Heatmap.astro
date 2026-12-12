@@ -10,11 +10,14 @@ interface Props {
 }
 
 const { value = contributions } = Astro.props;
-// One nested <svg x> per week column, so each square needs only its row: the same 7 rows repeat
-// 53 times and compress. A shifted <g> costs as much, but its attribute name is a Tailwind word.
+// Each square sits directly on the single SVG in column-major order with explicit x/y,
+// avoiding 53 nested SVG viewports without adding a `transform` attribute for Tailwind to scan.
 const slots = cells(value);
 const weeks = Array.from({ length: 53 }, (_, w) => slots.slice(w * 7, w * 7 + 7));
 const text = contributionsText(value);
+const summaryId = Astro.props.value
+  ? `heat-summary-${value.end}-${value.days.length}-${value.days[0] ?? 0}`
+  : 'heat-summary';
 ---
 
 {/* The /now cell, laid out as the coding cell: the label with the day it was made on its right,
@@ -37,21 +40,19 @@ const text = contributionsText(value);
     </span>
     {/* Two fixed lines, as the now-playing cell's track and rest: each fits a phone whole, and no
         text sits between two holders, where a change in the first would move it. */}
-    <span class="flex min-w-0 flex-col">
+    <span id={summaryId} class="flex min-w-0 flex-col">
       <span data-row="total" class="h-lh truncate leading-(--lh-snug) font-medium">{text.total}</span>
       <span data-row="since" class="mt-0.5 h-lh truncate text-sm leading-(--lh-snug) text-fg-2">{text.since}</span>
     </span>
   </div>
   {/* biome-ignore lint/a11y/noNoninteractiveTabindex: a box that scrolls must take focus, or a keyboard cannot scroll it (axe's scrollable-region-focusable); Safari does not focus one on its own. */}
-  <section data-heat-scroll tabindex="0" aria-label="contribution calendar">
+  <section data-heat-scroll tabindex="0" aria-label="contribution calendar" aria-describedby={summaryId}>
     <svg data-heat viewBox="0 0 686 88" width="686" height="88" aria-hidden="true">
-      {weeks.map((week, w) => (
-        <svg x={w * 13} aria-hidden="true">
-          {week.map((slot, d) => (
-            <rect y={d * 13} width="10" height="10" rx="2" data-level={slot?.level}><title>{slot?.title}</title></rect>
-          ))}
-        </svg>
-      ))}
+      {weeks.map((week, w) =>
+        week.map((slot, d) => (
+          <rect x={w * 13} y={d * 13} width="10" height="10" rx="2" data-level={slot?.level}><title>{slot?.title}</title></rect>
+        )),
+      )}
     </svg>
   </section>
   <div class="mt-auto flex flex-wrap items-center justify-between gap-1 pt-2">

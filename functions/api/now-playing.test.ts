@@ -709,9 +709,34 @@ test('the cache and KV puts both start, and neither holds the answer', async () 
   assert.equal(cachePuts, 2);
   assert.deepEqual(kvPuts, [kvName(value)]);
   // A KV hit's refill of a stuck cache never holds the answer either.
-  const hit = kvStore([[kvName(value), 'https://coverartarchive.org/release/x/front-250']]);
+  const cachedId = '2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e';
+  const validCover = `https://coverartarchive.org/release/${cachedId}/front-250`;
+  const hit = kvStore([[kvName(value), validCover]]);
   const again = await get({ ARTWORK: hit }, undefined, stuck);
-  assert.equal((await again.json()).artwork, 'https://coverartarchive.org/release/x/front-250');
+  assert.equal((await again.json()).artwork, validCover);
+});
+
+test('malformed cached or KV artwork entries are ignored instead of returned', async () => {
+  const id = '4d5e6f7a-8b9c-4d0e-1f2a-3b4c5d6e7f8a';
+  const value = { artist: 'BadCache', track: 'Safe', album: 'Cover' };
+  const badStore = new Map([
+    [artworkUrl(value), new Response('https://coverartarchive.org/release/x/front-250')],
+  ]);
+  const badCache = {
+    match: async (url: string) => badStore.get(url)?.clone(),
+    put: async (url: string, response: Response) => {
+      badStore.set(url, response);
+    },
+  } as unknown as Cache;
+  const kv = kvStore([[kvName(value), 'javascript:alert(1)']]);
+  musicbrainz = () => release(id, 'Cover', 'BadCache');
+  idleFrom(item('Safe', 'BadCache', 'Cover'));
+  const response = await get({ ARTWORK: kv }, undefined, badCache);
+  await Promise.all(waits);
+  assert.equal(
+    (await response.json()).artwork,
+    `https://coverartarchive.org/release/${id}/front-250`,
+  );
 });
 
 // Any other export (onRequest, onRequestPost) would make Pages answer more than GET.

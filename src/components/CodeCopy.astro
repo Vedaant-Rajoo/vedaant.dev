@@ -1,0 +1,9 @@
+{/* Kept separate from Prose.astro so pages without <pre> blocks ship zero copy-button JS. The empty
+    polite region is in the HTML from the start so screen readers register it reliably. */}
+<span class="sr-only" aria-live="polite"></span>
+
+<script>
+  import { initCodeCopy } from '../scripts/code-copy';
+
+  initCodeCopy();
+</script>

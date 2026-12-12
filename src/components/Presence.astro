@@ -1,7 +1,8 @@
 ---
 import { nowPlaying } from '../data/listenbrainz';
 import { nowEntry } from '../data/now';
-import { type NowPlaying, presenceState, presenceText } from '../data/now-playing';
+import type { NowPlaying } from '../data/now-playing';
+import { presenceState, presenceText } from '../data/presence-text';
 
 interface Props {
   value?: NowPlaying;
@@ -22,10 +23,10 @@ const text = presenceText(state, value);
   data-state={state}
   data-fixture={Astro.props.value || Astro.props.state ? '' : undefined}
   aria-live="off"
-  aria-busy={state === 'loading' ? 'true' : 'false'}
+  aria-busy={state === 'loading' ? 'true' : undefined}
   class="meta min-h-4 min-w-0 truncate text-sm font-medium leading-(--lh-snug) text-fg-3"
 >
-  <bdi data-presence="city">{from}</bdi>{' · '}<span data-presence="state" data-live-dot
+  <bdi data-presence="city">{from}</bdi>{' · '}<span data-live-dot aria-hidden="true"></span><span data-presence="state"
     >{text.state}</span
   ><bdi data-presence="track">{text.track}</bdi><span data-presence="artist"
     >{text.artist}</span
@@ -38,3 +39,12 @@ const text = presenceText(state, value);
     color: var(--c-live);
   }
 </style>
+
+<script>
+  import { presenceFeed } from '../scripts/presence-feed';
+  import type { Hub } from '../scripts/presence-hub';
+
+  customElements.whenDefined('presence-hub').then(() => {
+    (document.querySelector('presence-hub') as Hub | null)?.add(...presenceFeed);
+  });
+</script>

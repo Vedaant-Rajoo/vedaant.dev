@@ -7,7 +7,7 @@
     "prebuild": "test -f public/resume.pdf || { echo 'public/resume.pdf is missing' >&2; exit 1; }",
     "build": "astro build",
     "preview": "astro preview",
-    "check": "biome check && astro check",
+    "check": "biome check --error-on-warnings && astro check",
     "gate": "sh scripts/gate.sh",
     "fix": "biome check --write"
   },

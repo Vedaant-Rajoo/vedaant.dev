@@ -5,11 +5,11 @@ import { shelf } from '../data/shelf';
 import {
   credits,
   type LastWatched,
-  listeningText,
   type Reading,
   readingText,
   watchedText,
 } from '../data/shelf-live';
+import { listeningText } from '../data/shelf-rows';
 import Row from './Row.astro';
 
 // /shelf passes no value: the build's. A state fixture passes one, or null for nothing current.
@@ -46,7 +46,7 @@ const text = texts(Astro.props);
     the title, as in every row; last watched's stars follow it. Stars are in the sans at the sub
     line's size, as on board 15, and hidden from screen readers, which hear the rating instead. */}
 <li data-widget={kind} data-fixture={fixture ? '' : undefined}>
-  <Row live tile={text.tile} title={text.title} sub={text.sub} links={[credits[kind]]}>
+  <Row live tile={text.tile} title={text.title} sub={text.sub} href={credits[kind].href} links={[credits[kind]]}>
     <Fragment slot="chips">
       {
         'stars' in text && (

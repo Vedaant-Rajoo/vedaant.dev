@@ -35,7 +35,7 @@ const parts = [[0, markedAt], [markedAt, markedAt + mark.length], [markedAt + ma
     <span>{site.hero.today}</span>
     <span class="-mx-1.5 flex flex-wrap gap-2">
       <a href="/resume.pdf" class="box">
-        <span>résumé<span class="inline-block ps-1">· <time datetime={site.resume.updated} class="text-xs">{resumeMonth}</time></span><Arrow>↗</Arrow></span>
+        <span>résumé<span class="sr-only"> (PDF)</span><span class="inline-block ps-1">· <time datetime={site.resume.updated} class="text-xs">{resumeMonth}</time></span><Arrow>↗</Arrow></span>
       </a>
       <a href={`mailto:${site.email}`} class="box" data-copy>
         <span>email<Arrow>→</Arrow></span>

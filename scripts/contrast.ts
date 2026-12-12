@@ -10,8 +10,17 @@ const TARGETS: Record<string, number> = { fg: 15, 'fg-2': 8, 'fg-3': 4.5, live: 
 const ON_SURFACE: Record<string, number> = {
   fg: 14,
   'fg-2': 8,
+  'fg-3': 4.5,
+  live: 4.6,
+  focus: 3,
   'code-keyword': 8,
   'code-string': 8,
+};
+const ON_SUNKEN: Record<string, number> = {
+  fg: 12,
+  'fg-2': 7,
+  'fg-3': 4.5,
+  focus: 3,
 };
 // Non-text marks on --c-bg, ≥3:1, by use: the link underline and each step of the neutral ramp.
 const NON_TEXT: [use: string, token: string, target: number][] = [
@@ -175,6 +184,7 @@ const required = [
   ...new Set([
     ...Object.keys(TARGETS),
     ...Object.keys(ON_SURFACE),
+    ...Object.keys(ON_SUNKEN),
     ...NON_TEXT.map(([, token]) => token),
     'bg',
     'surface',
@@ -182,10 +192,16 @@ const required = [
     'mark',
   ]),
 ];
+let lightBlocks = 0;
+let darkBlocks = 0;
 for (const block of css.slice(start, end).matchAll(/(:root[^{]*)\{([^}]*)\}/g)) {
-  const theme: Theme = /\[data-theme="dark"\]|:not\(\[data-theme="light"\]\)/.test(block[1])
-    ? 'dark'
-    : 'light';
+  const isDark = /\[data-theme="dark"\]|:not\(\[data-theme="light"\]\)/.test(block[1]);
+  const theme: Theme = isDark ? 'dark' : 'light';
+  if (isDark) {
+    darkBlocks += 1;
+  } else {
+    lightBlocks += 1;
+  }
   const names = new Set<string>();
   for (const m of block[2].matchAll(flat)) {
     const value = fromFlat(m);
@@ -203,6 +219,30 @@ for (const block of css.slice(start, end).matchAll(/(:root[^{]*)\{([^}]*)\}/g)) 
     throw new Error(
       `the ${theme} hex copy at "${block[1].trim()}" is missing --c-${missing.join(', --c-')}`,
     );
+  }
+}
+if (lightBlocks !== 1 || darkBlocks !== 2) {
+  throw new Error(
+    `expected 1 light and 2 dark fallback blocks in tokens.css, got ${lightBlocks} light and ${darkBlocks} dark`,
+  );
+}
+
+const baseAstro = readFileSync(new URL('../src/layouts/Base.astro', import.meta.url), 'utf8');
+for (const [theme, media] of [
+  ['light', 'light'],
+  ['dark', 'dark'],
+] as const) {
+  const found = baseAstro
+    .match(
+      new RegExp(
+        `<meta\\s+name="theme-color"\\s+content="(#[0-9a-f]{6})"\\s+media="\\(prefers-color-scheme:\\s*${media}\\)"`,
+        'i',
+      ),
+    )?.[1]
+    .toLowerCase();
+  const want = hex[theme].bg.hex;
+  if (found !== want) {
+    throw new Error(`Base.astro ${theme} theme-color is ${found}, but --c-bg is ${want}`);
   }
 }
 
@@ -256,6 +296,7 @@ for (const theme of THEMES) {
     for (const [ground, name, target, use] of [
       ...Object.entries(TARGETS).map(([n, t]) => ['bg', n, t, ''] as const),
       ...Object.entries(ON_SURFACE).map(([n, t]) => ['surface', n, t, ''] as const),
+      ...Object.entries(ON_SUNKEN).map(([n, t]) => ['sunken', n, t, ''] as const),
       ...NON_TEXT.map(([use, n, t]) => ['bg', n, t, ` (${use})`] as const),
       ...ON_LEVEL_0.map((n) => ['sunken', n, 3, ' (heatmap on level 0)'] as const),
       ...ON_MARK.map(([use, g]) => [g, 'fg', HIGHLIGHT, ` (${use})`] as const),

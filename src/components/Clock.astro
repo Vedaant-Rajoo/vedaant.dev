@@ -1,5 +1,5 @@
 ---
-import { built as parts, site } from '../data/site';
+import { built as parts, site, zoneLabel } from '../data/site';
 
 // HH:MM in the owner's zone at build time; with JS off a page shows when it was built.
 // theme.ts repeats this format each minute in the browser, from data-zone: change both together.
@@ -13,21 +13,29 @@ const datetime = `${parts.year}-${parts.month}-${parts.day}T${time}${offset}`;
 <button
   id="theme-toggle"
   type="button"
-  class="flex min-h-11 cursor-pointer items-center gap-2 px-1.5 font-mono transition-colors hover:text-fg-2"
+  aria-label={`switch theme (${time}${zoneLabel ? ` ${zoneLabel}` : ''})`}
+  class="flex min-h-11 cursor-pointer items-center gap-2 px-1.5 font-mono transition-[color] hover:text-fg-2"
 >
-  <time datetime={datetime} data-zone={site.timeZone}>{time}</time>
+  <time datetime={datetime} data-zone={site.timeZone} data-zone-label={zoneLabel || undefined}>{time}</time>
 </button>
 
 <style>
   /* ◐ system, ☀ light, ☾ dark, from the head script's data-theme-pref; \FE0E asks for the text
-     form of ☀, which some systems draw as an emoji. */
+     form of ☀, which some systems draw as an emoji. Empty alt text keeps AT reading only the label. */
   button::after {
-    content: "◐";
+    content: "◐" / "";
+    display: inline-block;
+    inline-size: 1.25em;
+    text-align: center;
+    transition: transform var(--d-2) var(--ez-out);
+  }
+  button:active::after {
+    transform: scale(var(--press-scale));
   }
   :global([data-theme-pref="light"]) button::after {
-    content: "☀\FE0E";
+    content: "☀\FE0E" / "";
   }
   :global([data-theme-pref="dark"]) button::after {
-    content: "☾";
+    content: "☾" / "";
   }
 </style>

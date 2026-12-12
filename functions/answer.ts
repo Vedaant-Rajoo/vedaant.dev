@@ -2,10 +2,56 @@
 // response; a Cache API entry per data centre; and 200 null with no-store on any failure, never a
 // 5xx. This module exports no onRequest handler, so it is no route.
 
+export interface Assets {
+  fetch(input: RequestInfo | URL): Promise<Response>;
+}
+
 export interface Context<Env> {
   request: Request;
   env: Env;
   waitUntil(promise: Promise<unknown>): void;
+}
+
+let cachedBuild = '';
+
+// Exposed for tests; each isolate reads /_astro/build.txt at most once per deploy.
+export function resetBuildCache() {
+  cachedBuild = '';
+}
+
+async function deployId(assets: Assets | undefined, origin: string): Promise<string> {
+  if (cachedBuild) {
+    return cachedBuild;
+  }
+  if (!assets) {
+    return '';
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>((resolve) => {
+    timer = setTimeout(resolve, 200, undefined);
+  });
+  let response: Response | undefined;
+  try {
+    response = await Promise.race([
+      assets.fetch(new Request(`${origin}/_astro/build.txt`)).catch(() => undefined),
+      late,
+    ]);
+    if (!response?.ok) {
+      await response?.body?.cancel().catch(() => {});
+      return '';
+    }
+    const id = (await read(response, 64)).trim();
+    if (!/^[0-9a-z-]{1,32}$/i.test(id)) {
+      return '';
+    }
+    cachedBuild = id;
+    return id;
+  } catch {
+    await response?.body?.cancel().catch(() => {});
+    return '';
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export const headers = {
@@ -30,7 +76,8 @@ export async function answer<Env>(
   make: (origin: string) => Promise<unknown>,
 ): Promise<Response> {
   const { origin } = new URL(context.request.url);
-  const key = `${origin}${path}`;
+  const id = await deployId((context.env as { ASSETS?: Assets } | undefined)?.ASSETS, origin);
+  const key = id ? `${origin}${path}?b=${id}` : `${origin}${path}`;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<undefined>((resolve) => {
     timer = setTimeout(resolve, 500, undefined);

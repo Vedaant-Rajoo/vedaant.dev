@@ -1,3 +1,6 @@
+import { knownSet } from './coding-known';
+import { minute } from './now-playing';
+
 // The same public value at build and in the hub; private WakaTime fields never reach the page.
 export interface Coding {
   state: 'idle' | 'empty';
@@ -96,15 +99,6 @@ function toDay(value: unknown): Day | null {
   return { seconds, start: from, end: to, top };
 }
 
-// The languages the cell may name. A plugin can report any string as a language, so an unknown one,
-// which could be a project or file name, is none: the cell then reads "coding". Add a name here to
-// show it.
-const known = new Set(
-  `Astro Bash C C# C++ CSS Clojure Dart Docker Elixir Elm Erlang F# Fish Go GraphQL Groovy HCL HTML
-  Haskell Java JavaScript JSON JSX Julia Kotlin Lua Makefile Markdown Nix OCaml Objective-C PHP Perl
-  PowerShell Python R Ruby Rust SCSS SQL Scala Shell Svelte Swift TOML TSX TypeScript Vue XML YAML
-  Zig`.split(/\s+/),
-);
 // The tooltip glyphs on the mix bar that are not the name's lowercase extension, ".go" for Go. The
 // page hands them to its script in an attribute, so they stay out of the /now JS budget.
 export const tags: Record<string, string> = {
@@ -136,18 +130,14 @@ export const tags: Record<string, string> = {
 // 'other', so no name is an Object key.
 export const tag = (glyphs: Record<string, string>, name: string) =>
   glyphs[name] ?? `.${name.toLowerCase()}`;
-const language = (value: unknown) => (typeof value === 'string' && known.has(value) ? value : null);
+const language = (value: unknown) =>
+  typeof value === 'string' && knownSet().has(value) ? value : null;
 const states = new Set<unknown>(['idle', 'empty']);
-// A whole minute in toISOString's form, as now-playing.ts's minute(); repeated so the /now cell's
-// script imports nothing from the module every page loads, which would split it into a chunk.
-const minute = (value: unknown) => {
-  const time = typeof value === 'string' ? Date.parse(value) : Number.NaN;
-  return time % 60_000 === 0 && new Date(time).toISOString() === value;
-};
 
 // Checks the coding value of a parsed /api/activity body in the form the Function writes; null for
-// anything else, so the hub treats it as a failure.
-export function codingFromLive(body: unknown): Coding | null {
+// anything else, so the hub treats it as a failure. Callers pass the allowed language set so client
+// bundles can read it from the rendered DOM rather than shipping the word list in JS.
+export function codingFromLive(body: unknown, allowed: ReadonlySet<string>): Coding | null {
   const value = (body as { coding?: unknown } | null)?.coding;
   const { state, language: name, today, at, shares } = (value ?? {}) as Record<string, unknown>;
   const validShares =
@@ -155,7 +145,7 @@ export function codingFromLive(body: unknown): Coding | null {
     shares.length <= 6 &&
     shares.every(
       (share, i) =>
-        (share?.name === 'other' ? i === shares.length - 1 : known.has(share?.name)) &&
+        (share?.name === 'other' ? i === shares.length - 1 : allowed.has(share?.name)) &&
         Number.isInteger(share?.percent) &&
         share.percent > 0,
     ) &&
@@ -167,7 +157,7 @@ export function codingFromLive(body: unknown): Coding | null {
     states.has(state) &&
     // Only an empty day has no time, so an idle cell always has one to show.
     (state === 'empty') === (today === null) &&
-    language(name) === name &&
+    (name === null || (typeof name === 'string' && allowed.has(name))) &&
     (today === null || (typeof today === 'string' && /^(?:\d+h )?\d+m$/.test(today))) &&
     (at === null || minute(at)) &&
     validShares;
@@ -197,7 +187,7 @@ export function codingText(
   return {
     today: `${today} that day`,
     // The separator is text, not a ::before, which Chrome counts as a shift when the time changes.
-    language: name ? ` · top language ${name}` : '',
+    language: name ? ` · top ${name}` : '',
     time: at ? `last heartbeat ${heartbeat(at, zone)}` : '',
   };
 }

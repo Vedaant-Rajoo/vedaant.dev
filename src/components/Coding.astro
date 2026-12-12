@@ -1,5 +1,6 @@
 ---
 import { type Coding, codingText, tag, tags } from '../data/coding';
+import { knownList } from '../data/coding-known';
 import { site } from '../data/site';
 import { coding } from '../data/wakatime';
 import Arrow from './Arrow.astro';
@@ -28,6 +29,7 @@ const slots = Array.from({ length: 6 }, (_, i) => ({
   data-widget="coding"
   data-state={state}
   data-zone={site.timeZone}
+  data-known={knownList}
   data-fixture={Astro.props.value || Astro.props.state ? '' : undefined}
   aria-live="off"
   aria-busy={state === 'loading' ? 'true' : undefined}
@@ -63,7 +65,7 @@ const slots = Array.from({ length: 6 }, (_, i) => ({
         >
           {/* The 2px gap before each later segment separates it, and leaves an empty one undrawn. */}
           <span data-mix-fill class:list={['absolute right-0 top-2.25 h-1.5', bar, i > 0 ? 'left-0.5' : 'left-0']} />
-          <span data-mix-tip class="invisible absolute bottom-6 flex w-max items-center gap-2 rounded-lg border border-line bg-bg px-2.5 py-2 group-hover/segment:visible">
+          <span data-mix-tip class="invisible absolute bottom-6 flex w-max items-center gap-2 rounded-lg border border-line bg-bg px-2.5 py-2">
             <span data-mix-tag class="meta rounded-sm border border-line-2 px-1 text-xs text-fg-2">{share ? tag(tags, share.name) : ''}</span>
             <span data-mix-name class="text-sm font-medium">{share?.name ?? (i === 0 ? '—' : '')}</span>
             <span data-mix-percent class="meta ml-2 text-xs text-fg-2">{share ? `${share.percent}%` : ''}</span>
@@ -74,7 +76,7 @@ const slots = Array.from({ length: 6 }, (_, i) => ({
     {/* The legend opens below its summary, over the credit, so the cell keeps its height. The
         summary's 44px target is its padding, so when large text wraps its label, the legend's top
         and the credit's target still overlap that padding, not the label. */}
-    <div class="mt-auto flex flex-wrap items-center justify-between gap-x-1 gap-y-3.5 pt-2">
+    <div class="mt-auto flex flex-wrap items-center justify-between gap-x-1 gap-y-7 pt-2">
       <details class="relative -my-3.5">
         <summary class="meta target link cursor-pointer list-none py-3.5 text-xs text-fg-2">
           <span>language mix · last 30 days<span data-marker></span></span>
@@ -159,77 +161,81 @@ const slots = Array.from({ length: 6 }, (_, i) => ({
     visibility: hidden;
   }
 
-  @media (hover: hover) {
-    [data-mix-segment]:hover::after {
+  @media (hover: hover) and (pointer: fine) {
+    [data-mix-tip],
+    [data-mix-segment]::after {
+      opacity: 0;
+      transition:
+        opacity var(--d-1) var(--ez-out),
+        visibility var(--d-1) step-end;
+    }
+    /* Escape hides an open tooltip until the pointer leaves the whole mix, not just the bar (WCAG 1.4.13);
+       gate behind :defined so JS-off users never trigger an undismissable hover overlay. */
+    language-mix:defined:not([data-quiet]) [data-mix-segment]:hover [data-mix-tip],
+    language-mix:defined:not([data-quiet]) [data-mix-segment]:hover::after {
+      opacity: 1;
       visibility: visible;
+      transition:
+        opacity var(--d-1) var(--ez-out),
+        visibility var(--d-1) step-start;
     }
   }
 
-  /* Escape hides an open tooltip until the pointer leaves the whole mix, not just the bar (WCAG 1.4.13). */
-  [data-quiet] [data-mix-tip],
-  [data-quiet] [data-mix-segment]::after {
-    visibility: hidden;
+  @media (forced-colors: active) {
+    [data-mix-fill] {
+      forced-color-adjust: none;
+      background: CanvasText;
+    }
+    [data-mix-segment][data-other] > [data-mix-fill] {
+      background: repeating-linear-gradient(to right, CanvasText 0 2px, transparent 2px 3px);
+    }
+    [data-mix-segment]:not([data-other]):nth-child(2) > [data-mix-fill] {
+      opacity: 0.8;
+    }
+    [data-mix-segment]:not([data-other]):nth-child(3) > [data-mix-fill] {
+      opacity: 0.65;
+    }
+    [data-mix-segment]:not([data-other]):nth-child(4) > [data-mix-fill] {
+      opacity: 0.5;
+    }
+    [data-mix-segment]:not([data-other]):nth-child(5) > [data-mix-fill] {
+      opacity: 0.35;
+    }
+    svg rect {
+      fill: CanvasText;
+      stroke: CanvasText;
+    }
+    li:nth-child(2) svg rect {
+      fill-opacity: 0.8;
+    }
+    li:nth-child(3) svg rect {
+      fill-opacity: 0.65;
+    }
+    li:nth-child(4) svg rect {
+      fill-opacity: 0.5;
+    }
+    li:nth-child(5) svg rect {
+      fill-opacity: 0.35;
+    }
+    .other {
+      stroke: CanvasText;
+    }
   }
 </style>
 
 <script>
-  import { type Share, tag } from '../data/coding';
+  import { defineLanguageMix } from '../scripts/language-mix';
   import { nowFeed } from '../scripts/now-feed';
+  import { initArtwork, nowPlayingFeed } from '../scripts/now-playing-feed';
   import type { Hub } from '../scripts/presence-hub';
 
-  // /now's one feed, for all four of its daily cells (src/scripts/now-feed.ts), added to the hub
-  // once it is defined. This script adds it, so the page needs no script of its own.
+  // /now's live feeds: /api/activity for its four daily cells and /api/now-playing for the
+  // music card, added from one script so /now ships one page chunk and no script of its own.
+  defineLanguageMix();
+  initArtwork();
   customElements.whenDefined('presence-hub').then(() => {
-    (document.querySelector('presence-hub') as Hub).add(...nowFeed);
-  });
-
-  customElements.define('language-mix', class extends HTMLElement {
-    static observedAttributes = ['data-shares'];
-
-    connectedCallback() {
-      const details = this.querySelector('details');
-      document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape') {
-          // Escape hides an open tooltip until the pointer leaves the mix (WCAG 1.4.13), and closes
-          // the legend from inside it.
-          if (this.querySelector('[data-mix-segment]:hover')) {
-            this.toggleAttribute('data-quiet', true);
-          }
-          if (details?.open && details.contains(event.target as Node)) {
-            details.open = false;
-            details.querySelector('summary')?.focus();
-          }
-        }
-      });
-      this.onpointerleave = () => this.toggleAttribute('data-quiet', false);
-      // A click outside the open legend closes it, as a popup's would.
-      document.addEventListener('click', (event) => {
-        if (details?.open && !details.contains(event.target as Node)) {
-          details.open = false;
-        }
-      });
-    }
-
-    attributeChangedCallback() {
-      // The hub validates and strips the response before setting this attribute.
-      const shares: Share[] = JSON.parse(this.getAttribute('data-shares') ?? '[]');
-      const glyphs = JSON.parse(this.getAttribute('data-tags') ?? '{}');
-      const items = this.querySelectorAll('li');
-      let x = 0;
-      // Each bar segment with its tooltip, and the legend row of the same share.
-      this.querySelectorAll('[data-mix-segment]').forEach((slot, i) => {
-        const share = shares[i];
-        const width = share?.percent ?? 0;
-        const item = items[i];
-        slot.setAttribute('style', `--x: ${x}; --w: ${width}`);
-        slot.querySelector('[data-mix-tag]')!.textContent = share ? tag(glyphs, share.name) : '';
-        for (const element of [slot, item]) {
-          element.toggleAttribute('data-other', share?.name === 'other');
-          element.querySelector('[data-mix-name]')!.textContent = share?.name ?? (i ? '' : '—');
-          element.querySelector('[data-mix-percent]')!.textContent = width ? `${width}%` : '';
-        }
-        x += width;
-      });
-    }
+    const hub = document.querySelector('presence-hub') as Hub | null;
+    hub?.add(...nowFeed);
+    hub?.add(...nowPlayingFeed);
   });
 </script>

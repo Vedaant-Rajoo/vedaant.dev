@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
-import { letterboxd } from '../../src/data/shelf-live';
-import { load } from './last-watched';
+import { letterboxd, load } from './last-watched';
 
 const original = { fetch: globalThis.fetch, warn: console.warn, timeout: AbortSignal.timeout };
 let requests: { url: string; init?: RequestInit }[];

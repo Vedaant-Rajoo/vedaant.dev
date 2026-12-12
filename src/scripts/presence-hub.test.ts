@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { after, afterEach, beforeEach, test } from 'node:test';
-import { runInNewContext } from 'node:vm';
-import ts from 'typescript';
+import { knownList } from '../data/coding-known';
 import { cells } from '../data/contributions';
-import * as shelfLive from '../data/shelf-live';
 import { nowFeed } from './now-feed';
+import { initArtwork, nowPlayingFeed } from './now-playing-feed';
+import { presenceFeed } from './presence-feed';
 import type { Hub } from './presence-hub';
+import { shelfFeed } from './shelf-feed';
 
 // Just enough of a page for the hub: widgets with text holders, one visibility listener, and
 // timers the test runs by hand while it moves Date.now. The browser's HTTP cache is not modelled;
@@ -23,7 +23,15 @@ let requests: string[] = [];
 let answers: (() => Response | Promise<Response>)[] = [];
 const page = {
   hidden: false,
-  querySelectorAll: (selector: string) => (selector.startsWith('[data-widget]') ? widgets : []),
+  querySelector: (selector: string) =>
+    selector === '[data-known]' ? { getAttribute: () => knownList } : null,
+  querySelectorAll: (selector: string) =>
+    selector.startsWith('[data-widget]')
+      ? widgets.filter(
+          (widget) =>
+            !selector.includes(':not([data-fixture])') || widget.dataset.fixture === undefined,
+        )
+      : [],
 };
 
 class Element {
@@ -64,6 +72,7 @@ let hub: Hub & { connectedCallback(): void; disconnectedCallback(): void };
 Object.assign(globalThis, {
   HTMLElement: class {
     ownerDocument = page;
+    dataset: Record<string, string> = {};
   },
   HTMLTimeElement: Time,
   document: page,
@@ -113,6 +122,7 @@ const answer =
         'cache-control': `public, max-age=${seconds}, s-maxage=${seconds}`,
         date: new Date(now - age * 1000).toUTCString(),
         expires: new Date(now + (seconds - age) * 1000).toUTCString(),
+        ...(age ? { age: String(age) } : {}),
       },
     });
 
@@ -154,7 +164,29 @@ afterEach(() => {
 
 // A widget with an <abbr> around its date, as ShelfRow.astro and ShelfCell.astro build them.
 class Cell extends Widget {
-  abbr = { title: 'build' };
+  #title: string | null = 'build';
+  abbr = (() => {
+    const get = () => this.#title;
+    const set = (v: string | null) => {
+      this.#title = v;
+    };
+    return {
+      get title() {
+        return get() ?? '';
+      },
+      set title(value: string) {
+        set(value);
+      },
+      getAttribute(name: string) {
+        return name === 'title' ? get() : null;
+      },
+      removeAttribute(name: string) {
+        if (name === 'title') {
+          set(null);
+        }
+      },
+    };
+  })();
   querySelector(selector: string) {
     return selector === 'abbr' ? (this.abbr as unknown as Element) : super.querySelector(selector);
   }
@@ -166,29 +198,10 @@ const shelfRows = () => [
 ];
 const titles = () => widgets.map((widget) => widget.holders.title.textContent);
 
-// /shelf's own <script> as it ships, run as the page runs it: once the hub is defined, it adds the
-// rows' feed, whose texts also write last watched's whole day into the row's <abbr>.
-const shelfScript = ts.transpile(
-  readFileSync('src/pages/shelf.astro', 'utf8').split('<script>')[1].split('</script>')[0],
-  { module: ts.ModuleKind.CommonJS },
-);
-async function addShelfFeed() {
-  runInNewContext(shelfScript, {
-    exports: {},
-    require: (name: string) => {
-      assert.equal(name, '../data/shelf-live');
-      return shelfLive;
-    },
-    customElements: { whenDefined: async (name: string) => assert.equal(name, 'presence-hub') },
-    document: { querySelector: (selector: string) => (selector === 'presence-hub' ? hub : null) },
-  });
-  await new Promise((resolve) => real.setTimeout(resolve, 0));
-}
-
 test('/shelf: one /api/activity request for three rows, then not again for a day', async () => {
   widgets = shelfRows();
   hub.connectedCallback();
-  await addShelfFeed();
+  hub.add(...shelfFeed);
   answers.push(answer(body()));
   assert.equal(await elapse(), 0);
   assert.deepEqual(requests, ['/api/activity']);
@@ -208,7 +221,7 @@ test('/shelf: one /api/activity request for three rows, then not again for a day
 test('a partial answer updates the rows it has, keeps the others, and is asked for again soon', async () => {
   widgets = shelfRows();
   hub.connectedCallback();
-  await addShelfFeed();
+  hub.add(...shelfFeed);
   answers.push(answer(body()));
   await elapse();
   const { reading: _, ...partial } = body({ reading: ' 2', lastWatched: ' 2', listening: ' 2' });
@@ -235,7 +248,7 @@ test("/shelf: last watched's date and <abbr> take a new day, keep through a bad 
     title: watched.holders.title.textContent,
     meta: watched.holders.meta.textContent,
     datetime: watched.holders.meta.getAttribute('datetime'),
-    full: watched.abbr.title,
+    full: watched.abbr.getAttribute('title'),
   });
   // Each poll is one /api/activity request, for the three rows.
   const poll = async (value: unknown) => {
@@ -245,7 +258,7 @@ test("/shelf: last watched's date and <abbr> take a new day, keep through a bad 
     assert.deepEqual(requests.slice(before), ['/api/activity']);
   };
   hub.connectedCallback();
-  await addShelfFeed();
+  hub.add(...shelfFeed);
   await poll(body());
   assert.deepEqual(shown(), {
     title: 'last watched · \u2068Clueless\u2069 (1995)',
@@ -274,14 +287,14 @@ test("/shelf: last watched's date and <abbr> take a new day, keep through a bad 
   assert.deepEqual(shown(), heat);
   // Null is nothing current: the date, its datetime and the whole day all go.
   await poll({ lastWatched: null });
-  assert.deepEqual(shown(), { title: 'last watched · —', meta: '', datetime: null, full: '' });
+  assert.deepEqual(shown(), { title: 'last watched · —', meta: '', datetime: null, full: null });
   assert.equal(titles()[0], 'reading · Dune 3');
 });
 
 test('a near-expiry answer from the edge is asked for again when it goes stale', async () => {
   widgets = shelfRows();
   hub.connectedCallback();
-  await addShelfFeed();
+  hub.add(...shelfFeed);
   answers.push(answer(body(), 86_400, 86_000));
   await elapse();
   assert.equal(delay(), 400_000);
@@ -297,7 +310,7 @@ test('a near-expiry answer from the edge is asked for again when it goes stale',
 test('failures back off, keep every text, and a hidden page waits until shown', async () => {
   widgets = shelfRows();
   hub.connectedCallback();
-  await addShelfFeed();
+  hub.add(...shelfFeed);
   answers.push(
     () => Promise.reject(new TypeError('offline')),
     () => new Response('null', { status: 200 }),
@@ -331,7 +344,7 @@ test('failures back off, keep every text, and a hidden page waits until shown', 
 test('a timer never waits past a day, even after the clock moves back', async () => {
   widgets = shelfRows();
   hub.connectedCallback();
-  await addShelfFeed();
+  hub.add(...shelfFeed);
   answers.push(answer(body()));
   await elapse();
   now -= 2 * 86_400_000;
@@ -387,7 +400,7 @@ test('a coding holder gains and clears its heartbeat datetime, idle without one 
   await elapse();
   assert.equal(cell.dataset.state, 'idle');
   assert.equal(cell.holders.today.textContent, '45m that day');
-  assert.equal(cell.holders.language.textContent, ' · top language Go');
+  assert.equal(cell.holders.language.textContent, ' · top Go');
   assert.equal(cell.holders.time.getAttribute('datetime'), null);
   assert.equal(cell.holders.time.textContent, '');
   answers.push(
@@ -423,11 +436,11 @@ test('a daily coding snapshot keeps an absolute heartbeat after a hidden page re
   assert.deepEqual(requests, ['/api/activity']);
 });
 
-test('the music widgets ask /api/now-playing each minute, by its Expires', async () => {
+test('presence asks /api/now-playing each minute, by its Expires', async () => {
   const line = new Widget({ widget: 'presence', state: 'idle' }, ['state', 'track', 'artist']);
-  const cell = new Widget({ widget: 'now-playing', state: 'idle' }, ['track', 'rest', 'time']);
-  widgets = [line, cell];
+  widgets = [line];
   hub.connectedCallback();
+  hub.add(...presenceFeed);
   const track = {
     state: 'idle',
     track: 'Song',
@@ -440,6 +453,28 @@ test('the music widgets ask /api/now-playing each minute, by its Expires', async
   answers.push(answer(track, 60), answer(track, 60, 50));
   assert.equal(await elapse(), 0);
   assert.equal(line.holders.track.textContent, 'Song');
+  assert.equal(await elapse(), 60_000);
+  // A hit 50 s old goes stale in 10 s, but the next poll waits the minute.
+  assert.equal(delay(), 60_000);
+  assert.deepEqual(requests, ['/api/now-playing', '/api/now-playing']);
+});
+
+test('now-playing asks /api/now-playing each minute, by its Expires', async () => {
+  const cell = new Widget({ widget: 'now-playing', state: 'idle' }, ['track', 'rest', 'time']);
+  widgets = [cell];
+  hub.connectedCallback();
+  hub.add(...nowPlayingFeed);
+  const track = {
+    state: 'idle',
+    track: 'Song',
+    artist: 'Band',
+    album: null,
+    at: '2026-11-01T11:00:00.000Z',
+    url: null,
+    artwork: null,
+  };
+  answers.push(answer(track, 60), answer(track, 60, 50));
+  assert.equal(await elapse(), 0);
   // The /now cell puts the artist on a line of its own, with no separator before it.
   assert.equal(cell.holders.track.textContent, 'Song');
   assert.equal(cell.holders.rest.textContent, '\u2068Band\u2069');
@@ -568,7 +603,7 @@ test('/now: a partial answer updates what it has, and a null row reads "—"', a
   assert.deepEqual({ heat: texts(heat), squares: squares(heat) }, before);
   assert.deepEqual(texts(reading), { tile: '', name: '—', sub: '', lead: '', meta: '' });
   assert.equal(reading.holders.meta.getAttribute('datetime'), null);
-  assert.equal(reading.abbr.title, '');
+  assert.equal(reading.abbr.getAttribute('title'), null);
   assert.deepEqual(texts(watched), {
     tile: 'he',
     name: '\u2068Heat\u2069 (1995)',
@@ -674,6 +709,25 @@ test('/now: a cell whose texts throw keeps its texts, and the others and the fee
   assert.equal(delay(), 86_400_000);
 });
 
+test('/now: a malformed comma-key shelf row does not discard valid sibling widgets', async () => {
+  const page4 = nowCells();
+  const [coding, heat, reading, watched] = page4;
+  widgets = [...page4];
+  hub.connectedCallback();
+  hub.add(...nowFeed);
+  answers.push(
+    answer({
+      ...nowBody(),
+      reading: { 'creator,title': 'T' },
+    }),
+  );
+  await elapse();
+  assert.equal(coding.holders.today.textContent, '2h 10m that day');
+  assert.equal(heat.holders.total.textContent, '730 contributions');
+  assert.equal(watched.holders.name.textContent, '\u2068Clueless\u2069 (1995)');
+  assert.equal(reading.holders.name.textContent, 'build');
+});
+
 test('/now: a cell without an <abbr> still gets its texts', async () => {
   const watched = new Widget({ widget: 'last-watched' }, ['name', 'meta']);
   widgets = [watched];
@@ -683,4 +737,247 @@ test('/now: a cell without an <abbr> still gets its texts', async () => {
   await elapse();
   assert.equal(watched.holders.name.textContent, '⁨Clueless⁩ (1995)');
   assert.equal(watched.holders.meta.getAttribute('datetime'), '2026-10-28');
+});
+
+test('write() replaces leaf holders via shallow clone when replaceWith is available', async () => {
+  class LiveHolder extends Element {
+    replaced?: LiveHolder;
+    cloneNode(deep?: boolean) {
+      assert.equal(deep, false);
+      return new LiveHolder();
+    }
+    replaceWith(next: LiveHolder) {
+      this.replaced = next;
+    }
+  }
+  class LiveTime extends Time {
+    replaced?: LiveTime;
+    cloneNode(deep?: boolean) {
+      assert.equal(deep, false);
+      return new LiveTime();
+    }
+    replaceWith(next: LiveTime) {
+      this.replaced = next;
+    }
+  }
+  const cell = new Widget({ widget: 'coding', state: 'idle', zone }, []);
+  const today = new LiveHolder();
+  const language = new LiveHolder();
+  const time = new LiveTime();
+  cell.holders = { today, language, time };
+  widgets = [cell];
+  hub.connectedCallback();
+  hub.add(...nowFeed);
+  answers.push(answer(body()));
+  await elapse();
+  assert.equal(today.textContent, 'build');
+  assert.equal(today.replaced?.textContent, '2h 10m that day');
+  assert.equal(language.replaced?.textContent, ' · top Go');
+  assert.equal(time.replaced?.textContent, 'last heartbeat 1 Nov, 16:30');
+  assert.equal(time.replaced?.getAttribute('datetime'), body().coding.at);
+});
+
+test('live music poll failure moves presence from live to offline with last track text', async () => {
+  const line = new Widget({ widget: 'presence', state: 'idle' }, ['state', 'track', 'artist']);
+  widgets = [line];
+  hub.connectedCallback();
+  hub.add(...presenceFeed);
+  const track = {
+    state: 'live',
+    track: 'Song',
+    artist: 'Band',
+    album: null,
+    at: '2026-11-01T11:00:00.000Z',
+    url: null,
+    artwork: null,
+  };
+  answers.push(answer(track, 60), answer(null, 0));
+  assert.equal(await elapse(), 0);
+  assert.equal(line.dataset.state, 'live');
+  assert.equal(line.holders.state.textContent, 'listening — ');
+  assert.equal(await elapse(), 60_000);
+  assert.equal(line.dataset.state, 'offline');
+  assert.equal(line.holders.state.textContent, 'not listening — last: ');
+  assert.equal(line.holders.track.textContent, 'Song');
+});
+
+test('server-date remaining lifetime ignores client clock skew', async () => {
+  const line = new Widget({ widget: 'presence', state: 'idle' }, ['state', 'track', 'artist']);
+  widgets = [line];
+  hub.connectedCallback();
+  hub.add(...presenceFeed);
+  const track = {
+    state: 'idle',
+    track: 'Song',
+    artist: 'Band',
+    album: null,
+    at: '2026-11-01T11:00:00.000Z',
+    url: null,
+    artwork: null,
+  };
+  // Client clock 10 minutes behind server: Expires is now + 660 s, remaining TTL is 60 s.
+  answers.push(() =>
+    Response.json(track, {
+      headers: {
+        'cache-control': 'public, max-age=60, s-maxage=60',
+        date: new Date(now + 600_000).toUTCString(),
+        expires: new Date(now + 660_000).toUTCString(),
+      },
+    }),
+  );
+  await elapse();
+  assert.equal(delay(), 60_000);
+
+  // Client clock 10 minutes ahead of server: Expires is now + 85,800 s, remaining TTL is 86,400 s.
+  answers.push(() =>
+    Response.json(track, {
+      headers: {
+        'cache-control': 'public, max-age=86400, s-maxage=86400',
+        date: new Date(now - 600_000).toUTCString(),
+        expires: new Date(now + 85_800_000).toUTCString(),
+        age: '0',
+      },
+    }),
+  );
+  await elapse();
+  assert.equal(delay(), 86_400_000);
+});
+
+test('hub scopes poll URLs with data-built across feeds when present', async () => {
+  widgets = [new Widget({ widget: 'coding', state: 'idle', zone }, ['today', 'language', 'time'])];
+  hub.dataset.built = 'm3k9x';
+  hub.connectedCallback();
+  hub.add(...nowFeed);
+  answers.push(answer(body()));
+  await elapse();
+  assert.deepEqual(requests, ['/api/activity?b=m3k9x']);
+
+  hub.disconnectedCallback();
+  requests = [];
+  timers.clear();
+  widgets = [new Widget({ widget: 'presence', state: 'idle' }, ['state', 'track', 'artist'])];
+  hub.dataset.built = 'm3k9x';
+  hub.connectedCallback();
+  hub.add(...presenceFeed);
+  answers.push(
+    answer(
+      {
+        state: 'idle',
+        track: 'Song',
+        artist: 'Band',
+        album: null,
+        at: '2026-11-01T11:00:00.000Z',
+        url: null,
+        artwork: null,
+      },
+      60,
+    ),
+  );
+  await elapse();
+  assert.deepEqual(requests, ['/api/now-playing?b=m3k9x']);
+});
+
+test('data-fixture widgets are ignored and nowPlayingFeed preloads artwork safely', async () => {
+  class ArtElement extends Element {
+    hidden = false;
+    complete = false;
+    naturalWidth = 0;
+    dataset: Record<string, string> = {};
+    listeners: Record<string, (() => void)[]> = {};
+    hasAttribute(name: string) {
+      return this.attributes.has(name);
+    }
+    addEventListener(type: string, listener: () => void) {
+      const list = this.listeners[type] ?? [];
+      list.push(listener);
+      this.listeners[type] = list;
+    }
+  }
+  const broken = new ArtElement();
+  broken.complete = true;
+  broken.setAttribute('src', 'missing.jpg');
+  const validBuild = new ArtElement();
+  validBuild.complete = true;
+  validBuild.naturalWidth = 250;
+  validBuild.setAttribute('src', 'build.jpg');
+  initArtwork({
+    querySelectorAll: () => [broken, validBuild],
+  } as unknown as Document);
+  assert.equal(broken.hidden, true);
+  assert.equal(validBuild.hidden, false);
+  validBuild.listeners.error[0]();
+  assert.equal(validBuild.hidden, true);
+
+  const cell = new Widget({ widget: 'now-playing', state: 'idle' }, ['track', 'rest', 'time']);
+  const fixture = new Widget({ widget: 'now-playing', state: 'idle', fixture: '' }, ['track']);
+  const art = new ArtElement();
+  art.setAttribute('src', 'build.jpg');
+  cell.holders.artwork = art;
+  widgets = [cell, fixture];
+
+  const created: { src: string; onload?: () => void; onerror?: () => void }[] = [];
+  const realImage = globalThis.Image;
+  globalThis.Image = class {
+    src = '';
+    onload?: () => void;
+    onerror?: () => void;
+    constructor() {
+      created.push(this);
+    }
+  } as unknown as typeof Image;
+
+  try {
+    hub.connectedCallback();
+    hub.add(...nowPlayingFeed);
+    const id1 = '11111111-1111-1111-1111-111111111111';
+    const id2 = '22222222-2222-2222-2222-222222222222';
+    const id3 = '33333333-3333-3333-3333-333333333333';
+    const art1 = `https://coverartarchive.org/release/${id1}/front-250`;
+    const art2 = `https://coverartarchive.org/release/${id2}/front-250`;
+    const art3 = `https://coverartarchive.org/release/${id3}/front-250`;
+    const url1 = `https://listenbrainz.org/track/${id1}`;
+    const baseTrack = {
+      state: 'idle',
+      track: 'Song',
+      artist: 'Band',
+      album: null,
+      at: '2026-11-01T11:00:00.000Z',
+    };
+    answers.push(
+      answer({ ...baseTrack, url: url1, artwork: art1 }, 60),
+      answer({ ...baseTrack, url: url1, artwork: art2 }, 60),
+      answer({ ...baseTrack, url: null, artwork: art3 }, 60),
+      answer({ ...baseTrack, url: null, artwork: null }, 60),
+    );
+
+    await elapse();
+    assert.equal(fixture.holders.track.textContent, 'build');
+    assert.equal(cell.getAttribute('href'), url1);
+    assert.equal(art.hidden, true);
+    assert.equal(art.getAttribute('src'), 'build.jpg');
+    assert.equal(created[0].src, art1);
+
+    // A second artwork supersedes the first before onload fires; stale onload is ignored.
+    await elapse();
+    assert.equal(created[1].src, art2);
+    created[0].onload?.();
+    assert.equal(art.hidden, true);
+    assert.equal(art.getAttribute('src'), 'build.jpg');
+    created[1].onload?.();
+    assert.equal(art.hidden, false);
+    assert.equal(art.getAttribute('src'), art2);
+
+    // Failed preload clears src and leaves hidden true; null clears href and src.
+    await elapse();
+    assert.equal(cell.getAttribute('href'), null);
+    assert.equal(art.hidden, true);
+    created[2].onerror?.();
+    assert.equal(art.getAttribute('src'), null);
+
+    await elapse();
+    assert.equal(art.hidden, true);
+    assert.equal(art.getAttribute('src'), null);
+  } finally {
+    globalThis.Image = realImage;
+  }
 });

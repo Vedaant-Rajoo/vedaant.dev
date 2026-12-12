@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import { answer, read } from './answer';
+import { afterEach, test } from 'node:test';
+import { type Assets, answer, read, resetBuildCache } from './answer';
+
+afterEach(() => {
+  resetBuildCache();
+});
 
 const context = {
   env: {},
@@ -215,4 +219,105 @@ test('read() stops past the limit, declared or not, without reading the rest', a
   assert.ok(pulled < 10, `pulled ${pulled} chunks`);
   const declared = new Response('ab', { headers: { 'content-length': '10' } });
   await assert.rejects(read(declared, 4), RangeError);
+});
+
+test('deploy build ID scopes edge cache keys across builds and ignores visitor query params', async () => {
+  const { store, cache, context: ctx, waits } = oneEntry();
+  let currentId = 'b1';
+  const assets: Assets = { fetch: async () => new Response(currentId) };
+  const first = await answer(
+    { ...ctx, env: { ASSETS: assets } },
+    cache,
+    '/api/x',
+    60,
+    async () => ({
+      build: 1,
+    }),
+  );
+  assert.equal(first.headers.get('x-cache'), 'miss');
+  await Promise.all(waits);
+  assert.ok(store.has('https://vedaantrajoo.com/api/x?b=b1'));
+
+  const fakeParam = await answer(
+    {
+      ...ctx,
+      env: { ASSETS: assets },
+      request: new Request('https://vedaantrajoo.com/api/x?b=fake'),
+    },
+    cache,
+    '/api/x',
+    60,
+    async () => ({ build: 999 }),
+  );
+  assert.equal(fakeParam.headers.get('x-cache'), 'hit');
+  assert.deepEqual(await fakeParam.json(), { build: 1 });
+
+  resetBuildCache();
+  currentId = 'b2';
+  const second = await answer(
+    { ...ctx, env: { ASSETS: assets } },
+    cache,
+    '/api/x',
+    60,
+    async () => ({
+      build: 2,
+    }),
+  );
+  assert.equal(second.headers.get('x-cache'), 'miss');
+  assert.deepEqual(await second.json(), { build: 2 });
+  await Promise.all(waits);
+  assert.ok(store.has('https://vedaantrajoo.com/api/x?b=b2'));
+});
+
+test('failing, slow, or malformed build.txt falls back uncached to the base key', async () => {
+  let cancelled = false;
+  const cases: Assets[] = [
+    {
+      fetch: async () =>
+        new Response(
+          new ReadableStream({
+            cancel() {
+              cancelled = true;
+            },
+          }),
+          { status: 404 },
+        ),
+    },
+    { fetch: async () => new Response('bad id!') },
+    { fetch: async () => new Response('x'.repeat(65)) },
+    {
+      fetch: async () => {
+        throw new TypeError('offline');
+      },
+    },
+    { fetch: () => new Promise(() => {}) },
+  ];
+  for (const assets of cases) {
+    const { store, cache, context: ctx, waits } = oneEntry();
+    const res = await answer(
+      { ...ctx, env: { ASSETS: assets } },
+      cache,
+      '/api/x',
+      60,
+      async () => ({
+        v: 1,
+      }),
+    );
+    assert.deepEqual(await res.json(), { v: 1 });
+    await Promise.all(waits);
+    assert.deepEqual([...store.keys()], ['https://vedaantrajoo.com/api/x']);
+  }
+  assert.equal(cancelled, true);
+
+  // Failures were not cached, so a subsequent valid ASSETS response succeeds without resetBuildCache.
+  const { store, cache, context: ctx, waits } = oneEntry();
+  await answer(
+    { ...ctx, env: { ASSETS: { fetch: async () => new Response('b3') } } },
+    cache,
+    '/api/x',
+    60,
+    async () => ({ v: 3 }),
+  );
+  await Promise.all(waits);
+  assert.ok(store.has('https://vedaantrajoo.com/api/x?b=b3'));
 });

@@ -7,14 +7,9 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { contributionsText } from '../src/data/contributions';
-import {
-  credits,
-  listeningText,
-  readingCell,
-  readingText,
-  watchedCell,
-  watchedText,
-} from '../src/data/shelf-live';
+import { readingCell, watchedCell } from '../src/data/shelf-cells';
+import { credits, readingText, watchedText } from '../src/data/shelf-live';
+import { listeningText } from '../src/data/shelf-rows';
 
 // Client JS gzip per page, as AGENTS.md sets it: 7 KB on /now, 5 KB on every other page.
 const budget = (page: string) => (page === 'now/index.html' ? 7168 : 5120);
@@ -38,8 +33,19 @@ const shelfCells: Record<string, string> = {
   'last-watched': watchedCell(lastWatched ?? null).name,
 };
 // gzip(1), not zlib: every earlier measurement used it, and the two differ by a few bytes.
-const gz = (input: string | Buffer) =>
-  spawnSync('gzip', ['-6', '-c', '-n'], { input }).stdout.length;
+const gz = (input: string | Buffer) => {
+  const out = spawnSync('gzip', ['-6', '-c', '-n'], { input });
+  if (out.status !== 0) {
+    throw new Error(`gzip failed: ${out.stderr?.toString() || out.status}`);
+  }
+  return out.stdout.length;
+};
+const buildId = existsSync('dist/_astro/build.txt')
+  ? readFileSync('dist/_astro/build.txt', 'utf8').trim()
+  : '';
+if (!buildId) {
+  problems.push('dist/_astro/build.txt is missing or empty');
+}
 const all = (html: string, re: RegExp) => [...html.matchAll(re)].map((m) => m[1]);
 const attr = (tag: string, name: string) => new RegExp(`\\b${name}="([^"]*)"`).exec(tag)?.[1];
 const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" };
@@ -80,6 +86,32 @@ const pages = readdirSync('dist', { recursive: true, encoding: 'utf8' }).filter(
 for (const page of pages.sort()) {
   const html = readFileSync(`dist/${page}`, 'utf8');
 
+  const hubs = all(html, /(<presence-hub\b[^>]*>)/g);
+  if (hubs.length !== 1 || (buildId && attr(hubs[0], 'data-built') !== buildId)) {
+    problems.push(`${page}: expected one <presence-hub data-built="${buildId}">`);
+  }
+  if (page === 'index.html') {
+    const presence = html.match(/<p\b[^>]*\bdata-widget="presence"[^>]*>[\s\S]*?<\/p>/)?.[0] ?? '';
+    if (attr(presence, 'data-state') !== 'idle' || !decode(presence).includes(track)) {
+      problems.push('index.html: hero <Presence /> does not show the idle snapshot track');
+    }
+  }
+  if (page === '404.html' && !/<meta\b[^>]*\bname="robots"[^>]*\bcontent="noindex"/.test(html)) {
+    problems.push('404.html: missing noindex robots meta');
+  }
+  if (page === 'now/index.html') {
+    const npTime = all(html, /(<[a-z]+\b[^>]*\bdata-now-playing="time"[^>]*>)/g);
+    const cdTime = all(html, /(<[a-z]+\b[^>]*\bdata-coding="time"[^>]*>)/g);
+    if (
+      npTime.length !== 1 ||
+      !npTime[0].startsWith('<time') ||
+      cdTime.length !== 1 ||
+      !cdTime[0].startsWith('<time')
+    ) {
+      problems.push('now/index.html: live time holders must be <time> elements');
+    }
+  }
+
   const widgets = all(html, /(<[^>]*\bdata-widget="now-playing"[^>]*>)/g);
   const tracks = all(html, /\bdata-now-playing="track"[^>]*>([^<]*)</g).map(decode);
   const times = all(html, /(<[^>]*\bdata-now-playing="time"[^>]*>)/g);
@@ -105,7 +137,7 @@ for (const page of pages.sort()) {
   const names: string[] = coding.shares.length
     ? coding.shares.map(({ name }: { name: string }) => name)
     : ['—'];
-  const language = coding.today && coding.language ? ` · top language ${coding.language}` : '';
+  const language = coding.today && coding.language ? ` · top ${coding.language}` : '';
   const today = coding.today ? `${coding.today} that day` : '—';
   const codes =
     cells.length === (page === 'now/index.html' ? 1 : 0) &&
@@ -231,6 +263,25 @@ for (const page of pages.sort()) {
 }
 if (!pages.length) {
   problems.push('dist/ has no pages; run `bun run build` first');
+}
+if (!existsSync('dist/feed.xml') || !readFileSync('dist/feed.xml', 'utf8').includes('<rss')) {
+  problems.push('dist/feed.xml is missing or not RSS');
+}
+if (existsSync('dist/_states')) {
+  problems.push('dist/_states dev fixture leaked into production build');
+}
+const fontDir = 'dist/_astro/fonts';
+const fonts = existsSync(fontDir)
+  ? readdirSync(fontDir).filter((file) => file.endsWith('.woff2'))
+  : [];
+const fontBytes = fonts.reduce(
+  (total, file) => total + readFileSync(`${fontDir}/${file}`).length,
+  0,
+);
+if (fonts.length === 0 || fonts.length > 3 || fontBytes > 90 * 1024) {
+  problems.push(
+    `dist/_astro/fonts: ${fonts.length} files (${fontBytes} B), expected <=3 files and <=90 KB`,
+  );
 }
 for (const problem of problems) {
   console.error(problem);

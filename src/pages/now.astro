@@ -6,6 +6,7 @@ import NowPlaying from '../components/NowPlaying.astro';
 import ShelfCell from '../components/ShelfCell.astro';
 import { day } from '../data/format';
 import { nowEntry } from '../data/now';
+import { parseNowSections } from '../data/now-sections';
 import { site } from '../data/site';
 import Base from '../layouts/Base.astro';
 
@@ -13,13 +14,7 @@ const now = await nowEntry();
 const { updated, summary } = now.data;
 // The body is "## label" sections; each label is a <dt> and the paragraphs under it its <dd>.
 // now.test.ts checks the file's shape. Comments are dropped first; a section with no text is left out.
-const [, ...parts] = (now.rendered?.html ?? '')
-  .replace(/<!--[\s\S]*?-->/g, '')
-  .split(/<h2 id="[^"]*">([^<]*)<\/h2>/);
-const sections = Array.from({ length: parts.length / 2 }, (_, i) => ({
-  label: parts[2 * i],
-  html: parts[2 * i + 1].trim(),
-})).filter(({ html }) => html.replace(/<[^>]*>/g, '').trim() !== '');
+const sections = parseNowSections(now.rendered?.html ?? '');
 
 // "Older than 60 days", in whole days at build. updated is midnight UTC, so the note
 // shows from the 61st day after it, and never for a day in the future.
@@ -67,5 +62,46 @@ const stale = Math.floor((Date.now() - Date.parse(updated)) / 86_400_000) > 60;
   }
   dd :global(p + p) {
     margin-block-start: var(--sp-row);
+  }
+</style>
+
+<style is:global>
+  @layer components {
+    .labels {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: calc(var(--sp-unit) * 2) calc(var(--sp-unit) * 4);
+      overflow-wrap: anywhere;
+    }
+    .labels > dt {
+      flex: 0 0 calc(var(--sp-unit) * 24);
+      font-family: var(--ff-mono);
+      font-feature-settings: var(--mono-features);
+      font-size: var(--fs-xs);
+      line-height: var(--lh-snug);
+      letter-spacing: var(--ls-mono);
+      color: var(--c-fg-3);
+    }
+    .labels > dd {
+      flex: 1 1 max(calc(var(--sp-unit) * 72), 100% - calc(var(--sp-unit) * 28));
+      min-width: 0;
+    }
+    .labels a {
+      text-decoration-line: underline;
+      text-decoration-color: var(--c-fg-3);
+      transition: text-decoration-color var(--d-1) var(--ez-out);
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .labels a:hover {
+        text-decoration-color: var(--c-fg);
+      }
+    }
+    .labels a:is([href^="https://"], [href^="http://"], [href^="//"])::after {
+      content: "↗" / "";
+      display: inline-block;
+      padding-inline-start: var(--sp-unit);
+      font-family: var(--ff-sans);
+    }
   }
 </style>

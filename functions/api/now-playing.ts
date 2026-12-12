@@ -1,5 +1,5 @@
 import { artworkKey, getArtwork } from '../../src/data/artwork';
-import type { NowPlaying } from '../../src/data/now-playing';
+import { isArtwork, type NowPlaying } from '../../src/data/now-playing';
 import { answer, type Context } from '../answer';
 import { load } from '../sources/now-playing';
 
@@ -50,7 +50,7 @@ async function withArtwork(value: NowPlaying, context: Context<Env>, cache: Cach
       .catch(() => undefined),
     late,
   ]);
-  if (stored) {
+  if (isArtwork(stored)) {
     clearTimeout(timer);
     return { ...value, artwork: stored };
   }
@@ -61,7 +61,7 @@ async function withArtwork(value: NowPlaying, context: Context<Env>, cache: Cach
   const read = async () => (kv ? kv.get(name) : null);
   const write = async (url: string) => kv?.put(name, url);
   const kept = await Promise.race([read().catch(() => null), late]);
-  if (kept) {
+  if (isArtwork(kept)) {
     clearTimeout(timer);
     // Refill this data centre's cache, so its next miss skips KV.
     context.waitUntil(cache.put(key, new Response(kept, month)).catch(() => {}));

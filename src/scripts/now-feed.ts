@@ -5,14 +5,9 @@ import {
   contributionsFromLive,
   contributionsText,
 } from '../data/contributions';
-import {
-  type LastWatched,
-  type Reading,
-  readingCell,
-  shelfFromLive,
-  watchedCell,
-} from '../data/shelf-live';
-import type { Hub } from './presence-hub';
+import { readingCell, watchedCell } from '../data/shelf-cells';
+import { type LastWatched, type Reading, shelfFromLive } from '../data/shelf-live';
+import type { FeedSpec } from './presence-hub';
 
 // /now's one feed: the coding, contributions, reading and last-watched values of one /api/activity
 // answer, the one /shelf's rows read. Each is checked on its own and handed to the cell whose
@@ -26,11 +21,25 @@ export interface Parts {
   'last-watched'?: LastWatched | null;
 }
 
+let allowed: ReadonlySet<string> | undefined;
+
+// Reads the allowlist rendered onto the coding widget once so the client bundle omits the word list.
+function knownLanguages(): ReadonlySet<string> {
+  if (!allowed) {
+    const raw = document.querySelector('[data-known]')?.getAttribute('data-known');
+    if (!raw) {
+      return new Set();
+    }
+    allowed = new Set(raw.trim().split(/\s+/));
+  }
+  return allowed;
+}
+
 // Every value the answer has that passes its check; null when none does, so the hub backs off.
 function read(body: unknown): Parts | null {
   const { reading, lastWatched } = shelfFromLive(body) ?? {};
   const parts = {
-    coding: codingFromLive(body) ?? undefined,
+    coding: codingFromLive(body, knownLanguages()) ?? undefined,
     contributions: contributionsFromLive(body) ?? undefined,
     reading,
     'last-watched': lastWatched,
@@ -59,26 +68,37 @@ function heat(widget: HTMLElement, value: Contributions) {
   return contributionsText(value);
 }
 
+type NowPart = NonNullable<Parts[keyof Parts]> | null;
+
 // Each cell's texts from its own value, as the hub writes them into its data-coding or data-row
-// holders. The <abbr> around a date holds the whole date, as at build. `value` is the part the
-// last entry below picks by the same data-widget; TypeScript cannot check that, as it is never.
-function text(value: never, widget: HTMLElement) {
+// holders. The <abbr> around a date holds the whole date, as at build.
+function text(value: NowPart, widget: HTMLElement) {
   const kind = widget.dataset.widget;
   if (kind === 'coding') {
-    return codingText(value, widget);
+    widget
+      .querySelector('language-mix')
+      ?.setAttribute('data-shares', JSON.stringify((value as Coding).shares));
+    return codingText(value as Coding, widget);
   }
   if (kind === 'contributions') {
-    return heat(widget, value);
+    return heat(widget, value as Contributions);
   }
-  const texts = kind === 'reading' ? readingCell(value) : watchedCell(value);
+  const texts =
+    kind === 'reading'
+      ? readingCell(value as Reading | null)
+      : watchedCell(value as LastWatched | null);
   const abbr = widget.querySelector('abbr');
   if (abbr) {
-    abbr.title = texts.full;
+    if (texts.full) {
+      abbr.title = texts.full;
+    } else {
+      abbr.removeAttribute('title');
+    }
   }
   return texts;
 }
 
-export const nowFeed: Parameters<Hub['add']> = [
+export const nowFeed: FeedSpec<Parts, NowPart> = [
   '/api/activity',
   ['coding', 'contributions', 'reading', 'last-watched'],
   read,

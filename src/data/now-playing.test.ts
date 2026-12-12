@@ -4,11 +4,11 @@ import {
   fromLive,
   latestListen,
   playingNow,
-  shownAlbum,
   toNowPlaying,
   toOnRepeat,
   topReleaseGroups,
 } from './now-playing';
+import { shownAlbum } from './now-playing-text';
 import snapshot from './snapshots/listenbrainz.json';
 
 const now = Date.parse('2026-10-14T09:30:59Z');
@@ -198,6 +198,10 @@ test('fromLive rejects anything else, so the hub treats it as a failure', () => 
     {},
     { ...snapshot, state: 'offline' },
     { ...snapshot, state: 'loading' },
+    { ...snapshot, state: 'live', track: null, artist: null, at: null },
+    { ...snapshot, state: 'idle', track: '' },
+    { ...snapshot, state: 'idle', album: '' },
+    { ...snapshot, state: 'empty', track: 'Song' },
     { ...snapshot, track: 1 },
     { ...snapshot, album: undefined },
     { ...snapshot, at: '2026-10-13T21:49:30.000Z' },
@@ -205,6 +209,8 @@ test('fromLive rejects anything else, so the hub treats it as a failure', () => 
     { ...snapshot, at: '2026-13-13T21:49:00.000Z' },
     { ...snapshot, at: 1760425439 },
     { ...snapshot, url: `http://listenbrainz.org/track/${recordingId}` },
+    { ...snapshot, url: 'https://listenbrainz.org/user/newedia' },
+    { ...snapshot, url: 'https://listenbrainz.org/track/not-a-uuid' },
     { ...snapshot, url: 'https://www.last.fm/music/SHINee/_/Married+to+the+Music' },
     { ...snapshot, url: 'https://example.com/track/SHINee' },
     { ...snapshot, url: `https://user@listenbrainz.org/track/${recordingId}` },

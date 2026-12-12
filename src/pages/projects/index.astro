@@ -1,11 +1,11 @@
 ---
-import { type CollectionEntry, getCollection } from 'astro:content';
+import { getCollection } from 'astro:content';
 import Chip from '../../components/Chip.astro';
 import Row from '../../components/Row.astro';
 import SectionLabel from '../../components/SectionLabel.astro';
 import { initials } from '../../data/format';
 import { words } from '../../data/navigation';
-import { hasCaseStudy, intro, newestFirst, rowHref } from '../../data/projects';
+import { confidentialNote, intro, newestFirst, rowHref, rowLinks } from '../../data/projects';
 import Base from '../../layouts/Base.astro';
 
 const projects = await getCollection('projects');
@@ -15,21 +15,6 @@ const groups = Map.groupBy(
   projects.toSorted((a, b) => Number(!a.data.prs) - Number(!b.data.prs) || newestFirst(a, b)),
   ({ data }) => (data.prs ? 'open source' : data.year),
 );
-// The right cell's links: "case study →" when the row opens one, so a reader can tell it
-// from a row that leaves for the repo, then the external links, of which the one the row itself
-// goes to is its label. Confidential work shows a note instead of those.
-const linksOf = (project: CollectionEntry<'projects'>, href: string | undefined) => {
-  const { data } = project;
-  return [
-    hasCaseStudy(project) && href ? { label: 'case study', href } : undefined,
-    ...(data.confidential
-      ? []
-      : [
-          data.repo ? { label: 'repo', href: data.repo } : undefined,
-          data.prs ? { label: 'my PRs', href: data.prs } : undefined,
-        ]),
-  ].filter((link) => link !== undefined);
-};
 const [{ sub }] = words.filter(({ href }) => href === '/projects');
 ---
 
@@ -48,7 +33,7 @@ const [{ sub }] = words.filter(({ href }) => href === '/projects');
             {group.map((project) => {
               const { data } = project;
               const href = rowHref(project);
-              const links = linksOf(project, href);
+              const links = rowLinks(project, href);
               return (
                 <li>
                   <Row
@@ -58,7 +43,7 @@ const [{ sub }] = words.filter(({ href }) => href === '/projects');
                     start={data.start}
                     href={href}
                     struck={data.status === 'archived'}
-                    note={data.confidential ? 'no repo · confidential' : undefined}
+                    note={confidentialNote(project)}
                     links={links}
                   >
                     <Fragment slot="chips">

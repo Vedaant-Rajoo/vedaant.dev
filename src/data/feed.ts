@@ -34,22 +34,31 @@ export const absolute = (html: string, page: string) =>
   html.replace(tag, (found) =>
     found.replace(url, (whole, name: string, value: string) => {
       const target = value.replaceAll('&quot;', '"').replaceAll('&amp;', '&');
+      if (!URL.canParse(target, page)) {
+        return whole;
+      }
       const resolved = new URL(target, page).href;
-      return resolved === new URL(target, elsewhere).href
+      return URL.canParse(target, elsewhere) && resolved === new URL(target, elsewhere).href
         ? whole
         : `${name}"${resolved.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"`;
     }),
   );
 
-export const item = ({ title, link, published, summary, html }: Item) => `<item>
+export const item = ({ title, link, published, summary, html }: Item) => {
+  const date = new Date(published);
+  if (Number.isNaN(date.getTime())) {
+    throw new Error(`invalid published date: ${published}`);
+  }
+  return `<item>
 <title>${xml(title)}</title>
 <link>${xml(link)}</link>
 <guid isPermaLink="true">${xml(link)}</guid>
-<pubDate>${new Date(published).toUTCString()}</pubDate>
+<pubDate>${date.toUTCString()}</pubDate>
 <description>${xml(summary)}</description>
 <content:encoded>${xml(html)}</content:encoded>
 </item>
 `;
+};
 
 export const rss = ({ title, link, description, self }: Channel, items: string[]) =>
   `<?xml version="1.0" encoding="UTF-8"?>

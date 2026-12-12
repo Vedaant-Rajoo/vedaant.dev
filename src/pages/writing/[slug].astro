@@ -6,7 +6,7 @@ import Chip from '../../components/Chip.astro';
 import Prose from '../../components/Prose.astro';
 import Row from '../../components/Row.astro';
 import { day, initials } from '../../data/format';
-import { rowHref } from '../../data/projects';
+import { confidentialNote, rowHref } from '../../data/projects';
 import { site } from '../../data/site';
 import { pieces } from '../../data/writing';
 import Base from '../../layouts/Base.astro';
@@ -68,7 +68,7 @@ const link = 'target link flex-1 basis-48';
             sub={project.data.summary}
             href={rowHref(project)}
             struck={project.data.status === 'archived'}
-            note={project.data.confidential ? 'no repo · confidential' : undefined}
+            note={confidentialNote(project)}
           >
             <Fragment slot="chips">{project.data.stack.map((name) => <>{' '}<Chip label={name} /></>)}</Fragment>
             <time>{project.data.year}</time>
@@ -82,12 +82,12 @@ const link = 'target link flex-1 basis-48';
         <nav aria-label="Other writing" class="piece-links meta flex flex-wrap gap-2 border-t border-line pt-6 text-sm">
           {previous && (
             <a href={`/writing/${previous.id}`} class={link}>
-              <span><Arrow>←</Arrow>{previous.data.title}</span>
+              <span><Arrow>←</Arrow><span class="sr-only">Previous: </span>{previous.data.title}</span>
             </a>
           )}
           {next && (
             <a href={`/writing/${next.id}`} class={`${link} justify-end text-right`}>
-              <span>{next.data.title}<Arrow>→</Arrow></span>
+              <span><span class="sr-only">Next: </span>{next.data.title}<Arrow>→</Arrow></span>
             </a>
           )}
         </nav>

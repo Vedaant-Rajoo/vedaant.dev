@@ -12,7 +12,7 @@ WRANGLER_SEND_METRICS=false WRANGLER_WRITE_LOGS=false bunx wrangler@4.150.0 page
   --compatibility-date 2024-10-31 --ip 127.0.0.1 --port "$port" --inspector-port $((port + 5000)) \
   > "$out/server.log" 2>&1 &
 server=$!
-trap 'kill "$server"; [ -n "${GITHUB_OUTPUT:-}" ] || rm -rf "$out"' EXIT
+trap 'pkill -P "$server" 2>/dev/null || true; kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true; [ -n "${GITHUB_OUTPUT:-}" ] || rm -rf "$out"' EXIT
 tries=0
 until curl -fso /dev/null "http://127.0.0.1:$port/"; do
   tries=$((tries + 1))

@@ -41,7 +41,7 @@ const { Content } = await render(uses);
             const label = retired ? <s>{name}</s> : name;
             return (
               <div class="flex flex-wrap items-baseline gap-x-4">
-                <dt class:list={['min-w-0 shrink-0 basis-55 font-medium wrap-anywhere', retired && 'text-fg-2']}>
+                <dt class:list={['min-w-0 max-w-full shrink-0 basis-55 font-medium wrap-anywhere', retired && 'text-fg-2']}>
                   {url ? (
                     <a href={url} class="target link">
                       <span>{label}<Arrow>↗</Arrow></span>
