@@ -94,6 +94,10 @@ const jsonLd =
       } catch {}
     </script>
     <noscript><style is:inline>#theme-toggle { display: none; }</style></noscript>
+    {/* Lock the CSS cascade layer order before any bundled or dev stylesheet: Astro/Vite can
+        concatenate component <style is:global>@layer ...</style> blocks ahead of global.css, which
+        otherwise lets Tailwind's @layer base reset override @layer components. */}
+    <style is:inline>@layer properties, tokens, theme, base, components, utilities;</style>
     <Font cssVariable="--ff-geist" preload />
     <Font cssVariable="--ff-geist-mono" preload />
     {hero && <Font cssVariable="--ff-instrument-serif" preload />}

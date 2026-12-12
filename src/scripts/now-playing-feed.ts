@@ -5,7 +5,7 @@ import type { FeedSpec } from './presence-hub';
 // Preloads artwork off-DOM while keeping the fallback glyph visible until the new cover loads.
 function showArtwork(widget: HTMLElement, { artwork = null }: NowPlaying) {
   const image = widget.querySelector<HTMLImageElement>('[data-now-playing="artwork"]');
-  if (!image || image.getAttribute('src') === artwork) {
+  if (!image || (image.dataset.pending ?? image.getAttribute('src')) === artwork) {
     return;
   }
   image.hidden = true;
@@ -18,6 +18,7 @@ function showArtwork(widget: HTMLElement, { artwork = null }: NowPlaying) {
   const next = new Image();
   next.onload = () => {
     if (image.dataset.pending === artwork) {
+      delete image.dataset.pending;
       image.setAttribute('src', artwork);
       image.hidden = false;
     }
